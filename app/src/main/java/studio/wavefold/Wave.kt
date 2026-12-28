@@ -11,10 +11,11 @@ import org.json.*
 import java.io.File
 import kotlin.math.*
 
-data class Track(val key:String, val title:String, val artist:String, val seconds:Int, val source:Long=0, val fileId:String="", val bytes:Long=0) {
+data class Track(val key:String, val title:String, val artist:String, val seconds:Int, val source:Long=0, val fileId:String="", val bytes:Long=0, val fileName:String="",val album:String="",val edited:Boolean=false,val document:Boolean?=null) {
+    val oversized get()=bot && bytes>20L*1024*1024
     val bot get() = key.startsWith("bot:")
     val demo get() = key.startsWith("demo:")
-    fun json() = JSONArray(listOf(key,title,artist,seconds,source,fileId,bytes))
+    fun json() = JSONArray(listOf(key,title,artist,seconds,source,fileId,bytes,fileName,album,edited,document))
 }
 
 fun JSONArray.rows() = List(length()) { getJSONArray(it) }
@@ -25,6 +26,12 @@ val samples = listOf("Midnight tide","Soft rain","Alpine air","Pink horizon","Br
 class Wave : Application() {
     val scope = CoroutineScope(SupervisorJob()+Dispatchers.Main.immediate)
     val storage by lazy { getSharedPreferences("wave", MODE_PRIVATE) }
+    var artVersion by mutableIntStateOf(0)
+    var shuffleCover by mutableStateOf(true)
+    var dynamicColor by mutableStateOf(false)
+    var artColor by mutableStateOf<Pair<String,androidx.compose.ui.graphics.Color>?>(null)
+    var tint by mutableStateOf<Pair<String,androidx.compose.ui.graphics.Color>?>(null)
+    val matches by lazy { LocalMatches(this) }
     val bot by lazy { Bot(this) }
     var showDownloads by mutableStateOf(false)
     var direction by mutableIntStateOf(1)
@@ -54,13 +61,15 @@ class Wave : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        shuffleCover=storage.getBoolean("shuffleCover",true)
+        dynamicColor=storage.getBoolean("dynamicColor",false)
         lyricsEnabled=storage.getBoolean("lyrics",false)
         persian=storage.getBoolean("fa",false)
         offline=storage.getBoolean("offline",false)
         cacheDir.listFiles()?.filter {it.name.startsWith("bot-") && it.extension=="part"}?.forEach {it.delete()}
         fun read(k:String) = JSONArray(storage.getString(k,"[]")).rows()
         sources = read("sources").associate { it.getLong(0) to it.getString(1) }
-        songs = read("tracks").map { Track(it.getString(0),it.getString(1),it.getString(2),it.getInt(3),it.getLong(4),it.optString(5,""),it.optLong(6)) }
+        songs = read("tracks").map { Track(it.getString(0),it.getString(1),it.getString(2),it.getInt(3),it.getLong(4),it.optString(5,""),it.optLong(6),it.optString(7,""),it.optString(8,""),it.optBoolean(9),if(it.isNull(10))null else it.optBoolean(10)) }
         lists = mapOf("Favorites" to emptyList<String>()) + read("lists").associate {
             val ids=it.getJSONArray(1)
             it.getString(0) to List(ids.length()){i->ids.getString(i)}
@@ -78,11 +87,47 @@ class Wave : Application() {
     fun toggle(name:String,t:Track) {
         val old=lists[name].orEmpty()
         lists=lists+(name to old.toggleItem(t.key))
+        if(name=="Favorites" && current?.key==t.key)refreshWidgets()
         if(name=="Favorites" && t.bot && bot.favorites && t.key !in old)bot.pin(listOf(t))
         save()
     }
+    fun addToPlaylist(name:String,items:List<Track>){
+        val existing=lists[name].orEmpty()
+        val additions=items.filterNot { it.key in existing }
+        lists=lists+(name to (existing+additions.map { it.key }).distinct())
+        save()
+        if(name=="Favorites" && bot.favorites)bot.pin(additions.filter { it.bot })
+    }
+
+    fun editQueue(items:List<Track>){
+        val previous=queue
+        val playingTrack=current
+        queue=items.distinctBy { it.key }
+        originalQueue=queue
+        shuffle=false
+        if(playingTrack!=null && queue.none { it.key==playingTrack.key }){
+            val next=previous.drop(previous.indexOfFirst { it.key==playingTrack.key }+1)
+                .firstOrNull { it in queue } ?: queue.firstOrNull()
+            if(next!=null && (playing || loading)){
+                play(queue,next)
+            }else{
+                service?.finishPlayback()
+                current=null
+            }
+        }
+    }
+
+    fun enqueue(items:List<Track>,next:Boolean=false){
+        val byKey=(items+queue).associateBy { it.key }
+        val ordered=if(next) queue.map{it.key}.insertNext(items.map{it.key},current?.key)
+            else (queue+items).map{it.key}.distinct()
+        if(ordered!=queue.map{it.key})editQueue(ordered.map { byKey.getValue(it) })
+    }
+
     fun removeTracks(filter:(Track)->Boolean) {
         val removed=songs.filter(filter).map { it.key }.toSet()
+        matches.forget(removed)
+        storage.edit().apply{removed.forEach{remove("art:"+it)}}.apply()
         songs=songs.filterNot(filter)
         lists=lists.mapValues { it.value-removed }
         if(current?.key in removed) service?.finishPlayback()
@@ -90,10 +135,16 @@ class Wave : Application() {
         originalQueue=originalQueue.filterNot(filter)
         save()
     }
+    fun playable(t:Track)=when {
+        t.oversized->matches.uri(t)!=null
+        offline->bot.available(t)
+        else->true
+    }
     fun play(items:List<Track>, t:Track, mix:Boolean=false) {
+        if(t.oversized && !playable(t)){matches.prompt=t;return}
         shuffle=mix
-        originalQueue=items
-        queue=if(mix) items.shuffleFrom(t) else items
+        originalQueue=if(mix)items.filter(::playable) else items
+        queue=if(mix)originalQueue.shuffleFrom(t) else items
         direction=1
         current=t
         startForegroundService(Intent(this,AudioService::class.java).setAction("start"))

@@ -117,7 +117,9 @@ class Bot(private val app:Wave) {
 
     private fun mergeTracks(tracks:List<Track>){
         if(tracks.isEmpty())return
-        app.songs=(tracks.asReversed()+app.songs).distinctBy{it.key}
+        val edits=app.songs.filter{it.edited}.associateBy{it.key}
+        app.songs=(tracks.asReversed().map{t->edits[t.key]?.copy(fileId=t.fileId) ?: t}+app.songs).distinctBy{it.key}
+        if(tracks.any{it.oversized})app.matches.scan()
         app.showDemo=false
         if(auto)pins=pins+tracks.filter {it.bytes<=20*1024*1024}.map{it.key}
         app.save()
@@ -320,6 +322,14 @@ class Bot(private val app:Wave) {
                         val msg=update.optJSONObject("message") ?: continue
                         val track=readBotMessage(msg,owner) ?: continue
                         incoming.add(track)
+                        val origin=msg.optJSONObject("forward_origin")
+                        val chat=origin?.optJSONObject("chat") ?: origin?.optJSONObject("sender_chat") ?: msg.optJSONObject("forward_from_chat")
+                        if(chat!=null && chat.optLong("id")!=0L && chat.optString("title").isNotBlank() && chat.optLong("id") !in channels){
+                            val sourceKey="sourceList:"+chat.optLong("id")
+                            val name=prefs.getString(sourceKey,null) ?: generateSequence("↗ "+chat.optString("title")){it+" ·"}.first{it !in app.lists}
+                            prefs.edit().putString(sourceKey,name).apply()
+                            app.lists=app.lists+(name to (app.lists[name].orEmpty()+track.key).distinct())
+                        }
                         val (id,number)=forwardedChannelPost(msg) ?: continue
                         val channel=channels[id] ?: continue
                         if(channel.enabled)channels=channels+(id to channel.update(number,track))
@@ -352,6 +362,9 @@ class Bot(private val app:Wave) {
         worker=null
         session=SupervisorJob()
         if(app.current?.bot==true)app.service?.finishPlayback()
+        val autoLists=prefs.all.filterKeys{it.startsWith("sourceList:")}
+        app.lists=app.lists-autoLists.values.filterIsInstance<String>().filter{app.lists[it].orEmpty().all{key->key.startsWith("bot:")}}.toSet()
+        prefs.edit().apply{autoLists.keys.forEach{remove(it)}}.apply()
         app.removeTracks {it.bot}
         api=null
         username=""
@@ -374,8 +387,9 @@ class Bot(private val app:Wave) {
     private fun saved(t:Track)=offlineFile(kept,t.key)
     private fun cached(t:Track)=offlineFile(cache,t.key)
     fun local(t:Track):File?=if(t.bot) saved(t).takeIf{it.exists()} ?: cached(t).takeIf{it.exists()} else null
-    fun available(t:Track)=if(t.bot)local(t)!=null else t.source==0L
+    fun available(t:Track)=if(t.bot)local(t)!=null || app.matches.uri(t)!=null else t.source==0L
     fun status(t:Track)=when {
+        app.matches.uri(t)!=null->"Linked file"
         saved(t).exists()->"Downloaded"
         t.key in pending->"Downloading…"
         t.bytes>20*1024*1024->"Over the 20 MB bot limit"
@@ -390,7 +404,7 @@ class Bot(private val app:Wave) {
     }
     fun pin(items:List<Track>){
         val tracks=items.filter{it.bot && it.bytes<=20*1024*1024}
-        if(tracks.size<items.count{it.bot})app.notifyUser("Over the 20 MB bot limit")
+        if(items.any{it.oversized && !available(it)})app.notifyUser("Use Locate file for songs over 20 MB")
         pins=pins+tracks.map{it.key}
         settings()
     }
@@ -419,7 +433,15 @@ class Bot(private val app:Wave) {
         if(wifi && manager.getNetworkCapabilities(manager.activeNetwork)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)!=true)
             throw BotFailure(10)
     }
+    var paused by mutableStateOf(prefs.getBoolean("pausedDownloads",false))
+    var priority by mutableStateOf("")
+    fun pauseQueue(value:Boolean){
+        paused=value
+        prefs.edit().putBoolean("pausedDownloads",value).apply()
+        if(value)pauseWorker() else resumeDownloads()
+    }
     fun resumeDownloads(){
+        if(paused)return
         if(worker?.isActive==true || pins.isEmpty())return
         worker=launch {
             val tried=mutableSetOf<String>()
@@ -427,7 +449,7 @@ class Bot(private val app:Wave) {
             val thisJob=currentCoroutineContext()[Job]
             try {
                 while(currentCoroutineContext().isActive){
-                    val next=app.songs.firstOrNull {
+                    val next=app.songs.sortedByDescending{it.key==priority}.firstOrNull {
                         it.bot && it.key in pins && it.key !in tried && !saved(it).exists() &&
                             (!app.offline || cached(it).exists())
                     } ?: break
@@ -458,7 +480,34 @@ class Bot(private val app:Wave) {
         }
     }
 
+    var sendingFile by mutableStateOf(false)
+        private set
+    fun resend(t:Track,open:()->Unit){
+        if(!paired || owner==0L || !t.oversized || app.offline || sendingFile)return
+        val recipient=owner.toString()
+        sendingFile=true
+        launch {
+            try {
+                suspend fun send(document:Boolean){
+                    val field=if(document)"document" else "audio"
+                    client().call(if(document)"sendDocument" else "sendAudio",
+                        mapOf("chat_id" to recipient,field to t.fileId,"disable_notification" to "true"))
+                }
+                try{send(t.document==true)}catch(e:BotFailure){
+                    if(t.document!=null || e.status!=400)throw e
+                    send(true)
+                }
+                app.notifyUser("Sent to your bot chat. Save the file in your matching folder.")
+                if(app.matches.prompt?.key==t.key)open()
+            }catch(e:CancellationException){throw e}
+            catch(e:Exception){app.notifyUser(message(e))}
+            finally{sendingFile=false}
+        }
+    }
+
     suspend fun playback(t:Track):Uri {
+        app.matches.uri(t)?.let{return it}
+        if(t.oversized)error("Over the 20 MB bot limit")
         local(t)?.let {file->
             file.setLastModified(System.currentTimeMillis())
             return Uri.fromFile(file)

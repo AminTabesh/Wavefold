@@ -15,6 +15,35 @@ Tap a song to play. Open the mini-player for seeking, shuffle, repeat and favori
 3. Forward audio directly to the bot from your paired account. The player checks for messages on resume and periodically while open. Telegram retains uncollected updates for up to 24 hours. Use a separate bot for each installation because polling consumes updates.
 4. Playback downloads tracks into a temporary cache. Download from the track menu or select Download all within a playlist to keep copies. Sources includes Wi-Fi restrictions, automatic downloads, cache size, offline mode and the language toggle. Offline mode filters to available tracks. Telegram’s hosted bot limits downloads to 20 MB. Disconnecting removes the bot library and its local files.
 
+## Smart Local Matching on Android, macOS and Windows
+
+If a large track is buried in chat history, open its folder button and choose **Resend to my Telegram chat**. This sends a new copy to the paired bot chat only when you request it. Save the file in Telegram and return to Wavefold. The hosted bot still cannot download it directly.
+
+For bot tracks over 20 MB, save the original audio from Telegram to a local folder on each device. In Wavefold, open **Sources → Smart Local Matching → Choose folder**. Wavefold checks file size, filename and available metadata. It links a unique match to the existing track, preserving playlists and favorites. Choose between duplicates or use **Locate file** to link a song manually.
+
+Linked tracks play offline. Keep the files in place and grant Wavefold continued access. Unlinking or disconnecting leaves the originals on disk. Use **Scan now** after adding files.
+
+Desktop builds are in `desktop/dist`. On Apple Silicon, open the DMG and drag Wavefold to Applications. On Windows x64, run the installer or extract the entire ZIP and open Wavefold.exe. Use a separate bot per installation.
+
+## Player controls
+
+- The top card features a random playable song. Press play to start with that song and shuffle the rest. Turn off **Settings → Shuffle from cover** to continue in list order, wrapping once to include earlier songs. Selecting a library row still plays in list order.
+- Shuffle and automatic playback skip large bot tracks that need a local copy. Linked tracks remain playable. Select an unlinked track directly to locate its file.
+- Enable **Settings → Artwork colors** to match buttons, selection highlights and waveform progress to the current cover. Turn it off to restore Wavefold green. Persian lyrics use right-to-left text even with English menus.
+- On desktop, right-click any song and choose **Shuffle this artist** to start with that song. Drag the mini-player by its artwork or title, and click the waveform to seek. Wider windows add favorite, shuffle and repeat controls. On macOS, the mini-player hides the window buttons. Click the expand icon or press **Escape** to restore the full window.
+- In Now Playing, open **⋮ → Shuffle this artist**. Playback continues at the current position. This replaces the queue with the current song and other available tracks with the same artist tag. If there are no other matches, the queue stays unchanged. Use **Edit details** to correct missing artist tags. Edits and artwork changes stay on this installation.
+- In Playlists, four or more tracks produce a collage. Open a playlist and choose artwork to override it.
+- On Android, long-press an empty space on the home screen and open **Widgets → Wavefold**. Choose **Controls** for a compact strip or **Now playing** for cover art, a favorite button and waveform progress. Widen Now playing to see elapsed and total time. The waveform is a progress indicator. Tap the cover to open Wavefold for seeking. The first play after a cold start uses the last track if available and builds a queue from the library.
+- Android receives the current cover through the playback notification and media session. Custom artwork takes precedence over embedded covers. Tracks without artwork use Wavefold's generated landscape. Android and the device launcher control how media artwork appears.
+- On desktop, use **M** for the floating player, **V** for full screen, **F** for favorites, **/** for search, and the left and right arrows to change tracks. Adjust these in **Settings → Keyboard shortcuts**. The tray or menu bar controls work while the app is running.
+- Adjust lyrics under **Settings → Lyrics style** on desktop or tap **Aa** in Android's lyrics section. Positive timing offsets highlight lines earlier.
+
+## Telegram library tools
+
+When Telegram includes the origin chat, new forwards can appear in a source playlist marked ↗. Already connected channels retain their own playlists. A hidden source cannot be inferred. Under **Sources**, expand **Review unmatched** to resolve large tracks. Once linked, a file can be found again by content in the selected folder after a move or rename. Keep the original file accessible until its first scan completes.
+
+In **Downloads**, pause or resume the queue, retry transfers or prioritize the next song. Interrupted transfers restart from the beginning. The storage report counts saved and cached Telegram audio. It excludes external links and imports. Playlist totals can overlap.
+
 ## Build from source
 
 Use JDK 17, Android SDK 36, and the Gradle wrapper. Set ANDROID_HOME to the SDK root. With network access for dependencies, run the following from the project root.

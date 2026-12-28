@@ -7,6 +7,32 @@ val Dana = FontFamily(Font(R.font.dana),Font(R.font.dana_bold,FontWeight.SemiBol
 val Persian = compositionLocalOf {false}
 
 private val strings=mapOf(
+    "Smart Local Matching" to "تطبیق خودکار فایل‌های محلی","Locate file" to "انتخاب فایل",
+    "Linked file" to "فایل متصل","Unlink file" to "قطع اتصال فایل","Choose folder" to "انتخاب پوشه",
+    "Scan now" to "بررسی پوشه","Stop scanning" to "توقف بررسی","Scanning…" to "در حال بررسی…",
+    "Save Telegram audio over 20 MB in a folder and select it here." to "آهنگ‌های تلگرام بالای ۲۰ مگابایت را در یک پوشه ذخیره و آن را اینجا انتخاب کنید.",
+    "Save the song from Telegram, then locate the file or choose its folder." to "آهنگ را از تلگرام ذخیره کنید و سپس فایل یا پوشه‌اش را انتخاب کنید.",
+    "Choose a match" to "فایل منطبق را انتخاب کنید","Use Locate file for songs over 20 MB" to "برای آهنگ‌های بالای ۲۰ مگابایت فایل را انتخاب کنید",
+    "Folder unavailable" to "پوشه در دسترس نیست","File unavailable" to "فایل در دسترس نیست",
+    "Scan complete" to "بررسی کامل شد","Find automatically" to "جستجوی خودکار",
+
+    "Sort songs" to "مرتب‌سازی آهنگ‌ها","Sort playlists" to "مرتب‌سازی فهرست‌ها",
+    "Original order" to "ترتیب اصلی","Title A–Z" to "عنوان الف تا ی","Title Z–A" to "عنوان ی تا الف",
+    "Artist A–Z" to "خواننده الف تا ی","Artist Z–A" to "خواننده ی تا الف",
+    "Shortest first" to "کوتاه‌ترین اول","Longest first" to "طولانی‌ترین اول",
+    "Name A–Z" to "نام الف تا ی","Name Z–A" to "نام ی تا الف",
+    "Most songs" to "بیشترین آهنگ","Fewest songs" to "کمترین آهنگ",
+    "Play selected" to "پخش انتخاب‌ها","Play next" to "پخش بعدی",
+    "Remove from favorites" to "حذف از علاقه‌مندی‌ها","Add to favorites" to "افزودن به علاقه‌مندی‌ها",
+
+    "Select" to "انتخاب","Select all" to "انتخاب همه","Deselect all" to "لغو انتخاب همه",
+    "Add to playlist" to "افزودن به فهرست","Search results" to "نتایج جستجو",
+    "Entire library" to "کل کتابخانه","Selected songs" to "آهنگ‌های انتخابی",
+    "Clear queue" to "پاک کردن صف","Clear queue?" to "صف پخش پاک شود؟",
+    "Add songs" to "افزودن آهنگ","Drag to reorder" to "برای جابه‌جایی بکشید",
+    "Added to queue" to "به صف اضافه شد","Added to playlist" to "به فهرست اضافه شد",
+    "Move to top" to "انتقال به ابتدا","Move to end" to "انتقال به انتها",
+
     "Settings" to "تنظیمات",
     "This link does not identify a channel." to "این لینک مربوط به کانال نیست.",
     "This channel restricts forwarding." to "ارسال مجدد پیام در این کانال محدود است.",

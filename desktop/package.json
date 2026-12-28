@@ -1,0 +1,43 @@
+{
+  "name": "wavefold",
+  "productName": "Wavefold",
+  "version": "0.5.0",
+  "private": true,
+  "description": "Personal Telegram music player",
+  "author": "Wavefold",
+  "main": "main.cjs",
+  "scripts": {
+    "prepare": "node assets.cjs",
+    "start": "electron .",
+    "mac": "electron-builder --mac dmg --arm64",
+    "win": "electron-builder --win nsis zip --x64"
+  },
+  "build": {
+    "appId": "studio.wavefold.desktop",
+    "files": [
+      "*.cjs",
+      "ui/**",
+      "!assets.cjs",
+      "!*.test.cjs"
+    ],
+    "mac": {
+      "identity": "-",
+      "hardenedRuntime": false,
+      "category": "public.app-category.music"
+    },
+    "win": {
+      "signExecutable": false
+    },
+    "artifactName": "Wavefold-${os}-${arch}.${ext}"
+  },
+  "devDependencies": {
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
+    "lucide": "^1.96.0",
+    "playwright-core": "^1.66.1",
+    "pngjs": "^7.0.0"
+  },
+  "dependencies": {
+    "music-metadata": "^13.9.1"
+  }
+}

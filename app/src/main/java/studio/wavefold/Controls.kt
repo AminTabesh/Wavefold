@@ -151,7 +151,7 @@ import kotlin.math.*
         AnimatedVisibility(bot.busy || bot.pending.isNotEmpty()){LinearProgressIndicator(Modifier.fillMaxWidth())}
         HorizontalDivider(Modifier.padding(vertical=12.dp),color=Panel)
     }
-    if(confirm)AlertDialog(onDismissRequest={confirm=false},title={Text(tr("Disconnect bot?","اتصال ربات قطع شود؟"))},
+    if(confirm)ContextPanel(onDismissRequest={confirm=false},title={Text(tr("Disconnect bot?","اتصال ربات قطع شود؟"))},
         text={Text(tr("This removes all bot songs, downloads and their playlist entries.","آهنگ‌ها و دانلودهای ربات از دستگاه و فهرست‌ها حذف می‌شوند."))},
         confirmButton={TextButton({bot.disconnect();confirm=false}){Text(tr("Disconnect","قطع اتصال"))}},
         dismissButton={TextButton({confirm=false}){Text(tr("Cancel","لغو"))}})

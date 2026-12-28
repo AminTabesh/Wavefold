@@ -5,3 +5,8 @@ local.properties
 .idea/
 *.jks
 app/src/main/jniLibs/
+desktop/node_modules/
+desktop/dist/
+desktop/ui/*.ttf
+desktop/ui/icons.js
+desktop/build/

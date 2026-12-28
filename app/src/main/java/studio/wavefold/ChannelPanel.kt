@@ -77,7 +77,7 @@ import androidx.compose.ui.unit.sp
     val first=if(all)1 else startText.toIntOrNull() ?: 0
     val last=endText.toIntOrNull() ?: 0
     val valid=first>0 && last in first until Int.MAX_VALUE
-    AlertDialog(onDismissRequest={selected=null},title={Text(channel.title)},text={
+    ContextPanel(onDismissRequest={selected=null},title={Text(channel.title)},text={
         Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(12.dp)){
             Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
                 FilterChip(all,{all=true},label={Text(tr("All posts","همهٔ پست‌ها"))})

@@ -26,6 +26,13 @@ object Marks {
         addPath(PathParser().parsePathString(svg).toNodes(),stroke=SolidColor(Color.Black),
             strokeLineWidth=1.9f,strokeLineCap=StrokeCap.Round,strokeLineJoin=StrokeJoin.Round)
     }.build()
+    val shuffle=symbol("Shuffle","M3 6H6C10 6 14 18 18 18H21M18 15L21 18L18 21M3 18H6C8 18 9 16 10 15M14 9C16 6 17 6 19 6H21M18 3L21 6L18 9")
+    val folder=symbol("Folder","M3 6V4H10L12 7H21V20H3ZM3 10H21")
+    val sort=symbol("Sort","M3 5H15M3 11H12M3 17H9M18 5V20M14 16L18 20L22 16")
+    val playlistAdd=symbol("PlaylistAdd","M3 5H14M3 10H11M3 15H8M17 10V20M12 15H22")
+    val queueAdd=symbol("QueueAdd","M3 5H21M3 11H13M3 17H10M18 12V20M14 16L18 20")
+    val selectAll=symbol("SelectAll","M3 7V3H7M17 3H21V7M3 17V21H7M17 21H21V17M7 12L11 16L17 9")
+    val deselect=symbol("Deselect","M3 7V3H7M17 3H21V7M3 17V21H7M17 21H21V17M8 12H16")
     val download=symbol("Download","M12 3V15 M6 10L12 16L18 10 M4 16V20H20V16")
     val cloud=symbol("Cloud","M7 18H6A4 4 0 0 1 5 10A7 7 0 0 1 18 9A4.5 4.5 0 0 1 18 18H17 M12 11V21 M9 18L12 21L15 18")
     val lyrics=symbol("Lyrics","M4 5H20V17H10L5 21V17H4Z M8 9H16 M8 13H13")
@@ -35,7 +42,7 @@ object Marks {
     val list=symbol("Queue","M3 5H21M3 11H13M3 17H10M16 12L21 16L16 20Z")
     val globe=symbol("Language","M21 12A9 9 0 1 1 3 12A9 9 0 1 1 21 12M3 12H21M12 3Q4 12 12 21Q20 12 12 3")
     val sliders=symbol("Settings","M4 6H8M12 6H20M8 4H12V8H8ZM4 17H13M17 17H20M13 15H17V19H13Z")
-    val next=symbol("Play next","M3 5H20M3 11H12M3 17H8M17 12V20M13 16H21")
+    val next=symbol("Play next","M5 5L15 12L5 19ZM19 5V19")
     val storage=symbol("Storage","M5 4H19L22 14V19H2V14ZM2 14H22M16 16.5H18")
 }
 
@@ -88,6 +95,16 @@ object Marks {
             }
             GroupHeading(tr("Listening","پخش"))
             SurfaceGroup {
+                Toggle(Marks.shuffle,tr("Shuffle from cover","پخش تصادفی از کاور"),app.shuffleCover,
+                    tr("Shuffle the remaining songs after the featured track","پس از آهنگ روی کاور، بقیه تصادفی پخش شوند")){
+                    app.shuffleCover=it
+                    app.storage.edit().putBoolean("shuffleCover",it).apply()
+                }
+                Toggle(Marks.music,tr("Artwork colors","رنگ‌بندی بر اساس کاور"),app.dynamicColor,
+                    tr("Use the playing song’s colors throughout Wavefold","رنگ اصلی برنامه از کاور آهنگ در حال پخش گرفته شود")){
+                    app.dynamicColor=it
+                    app.storage.edit().putBoolean("dynamicColor",it).apply()
+                }
                 Toggle(Marks.lyrics,tr("Online lyrics","متن آنلاین آهنگ"),app.lyricsEnabled,
                     tr("Search LRCLIB by title and artist","جستجو در LRCLIB با نام آهنگ و خواننده")){
                     app.lyricsEnabled=it
@@ -158,7 +175,9 @@ object Marks {
     val saved=remember(app.songs,bot.revision){app.songs.filter(bot::downloaded)}
     val waiting=remember(bot.pins,saved,app.songs){app.songs.filter{it.key in bot.pins && !bot.downloaded(it)}}
     LazyColumn(m.fillMaxWidth(),contentPadding=PaddingValues(horizontal=18.dp,vertical=6.dp)){
+        item{StorageReport(app)}
         if(waiting.isNotEmpty()){
+            item{TextButton({bot.pauseQueue(!bot.paused)}){Text(if(bot.paused)tr("Resume","ادامه") else tr("Pause downloads","توقف دانلودها"))}}
             item {
                 Row(verticalAlignment=Alignment.CenterVertically){
                     Text(tr("${waiting.size} remaining","${waiting.size} باقی مانده"),Modifier.weight(1f))
@@ -166,11 +185,12 @@ object Marks {
                 }
                 TransferBar(bot)
                 if(bot.error.isNotEmpty()) Text(localized(bot.error),color=MaterialTheme.colorScheme.error)
-                if(bot.pending.isEmpty() && !app.offline)TextButton({bot.resumeDownloads()}){Text(tr("Retry","تلاش دوباره"))}
+                if(!bot.paused && bot.pending.isEmpty() && !app.offline)TextButton({bot.resumeDownloads()}){Text(tr("Retry","تلاش دوباره"))}
             }
             items(waiting.filter{it!=bot.transfers.track},key={it.key}){t->
                 Row(verticalAlignment=Alignment.CenterVertically){
                     Text(t.title,Modifier.weight(1f),maxLines=1)
+                    TextButton({bot.priority=t.key;bot.resumeDownloads()}){Text(if(bot.priority==t.key)"✓" else tr("Next","بعدی"))}
                     Glyph(Icons.Default.Close,"Cancel download"){bot.cancelDownloads(t.key)}
                 }
             }

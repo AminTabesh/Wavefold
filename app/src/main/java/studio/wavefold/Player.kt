@@ -57,10 +57,22 @@ import kotlin.math.*
 }
 
 @Composable fun PlayerScreen(app:Wave,t:Track,close:()->Unit,queue:()->Unit,more:()->Unit){
+    val view=androidx.compose.ui.platform.LocalView.current
+    DisposableEffect(view){
+        val controls=androidx.core.view.ViewCompat.getWindowInsetsController(view)
+        val bars=androidx.core.view.WindowInsetsCompat.Type.systemBars()
+        val previous=controls?.systemBarsBehavior
+        controls?.systemBarsBehavior=androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        controls?.hide(bars)
+        onDispose{
+            controls?.show(bars)
+            if(previous!=null)controls.systemBarsBehavior=previous
+        }
+    }
     val liked=t.key in app.lists["Favorites"].orEmpty()
     var tools by remember {mutableStateOf(false)}
     val scroll=rememberScrollState()
-    val accent by animateColorAsState(listOf(Color(0xff174730),Color(0xff163d44),Color(0xff3f263c),
+    val accent by animateColorAsState(app.tint?.takeIf{it.first==t.key}?.second ?: listOf(Color(0xff174730),Color(0xff163d44),Color(0xff3f263c),
         Color(0xff283a54))[t.key.hashCode().mod(4)],tween(520),label="Cover tint")
     BoxWithConstraints(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(accent,Ink,Ink)))){
         val side=minOf(maxWidth-44.dp,maxHeight*.43f,430.dp).coerceAtLeast(155.dp)
@@ -79,7 +91,7 @@ import kotlin.math.*
                 Crossfade(t,Modifier.weight(1f),tween(180),label="Title"){song->
                     Column{
                         Text(song.title,fontSize=25.sp,lineHeight=32.sp,fontWeight=FontWeight.Bold,maxLines=1,overflow=TextOverflow.Ellipsis)
-                        Text(localized(song.artist),color=Fog,fontSize=16.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
+                        Text(listOf(localized(song.artist),song.album).filter{it.isNotBlank()}.joinToString(" · "),color=Fog,fontSize=16.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
                     }
                 }
                 if(t.bot)DownloadIcon(app,t)
@@ -126,7 +138,7 @@ import kotlin.math.*
     LaunchedEffect(app.sleepUntil){
         while(app.sleepUntil>0){now=SystemClock.elapsedRealtime();delay(1000)}
     }
-    AlertDialog(onDismissRequest=close,title={Text(tr("Playback","پخش"))},text={
+    ContextPanel(onDismissRequest=close,title={Text(tr("Playback","پخش"))},text={
         Column(Modifier.verticalScroll(rememberScrollState())){
             GroupHeading(tr("Player volume","صدای پخش‌کننده")+" · ${(app.volume*100).roundToInt()}%")
             Slider(app.volume,{app.service?.volume(it)})
@@ -150,6 +162,13 @@ import kotlin.math.*
 
 @Composable fun DownloadIcon(app:Wave,t:Track){
     val bot=app.bot
+    if(t.oversized){
+        val linked=app.matches.uri(t)!=null
+        Glyph(if(linked)Icons.Default.CheckCircle else Marks.folder,if(linked)"Linked file" else "Locate file",if(linked)Green else Sea){
+            app.matches.prompt=t
+        }
+        return
+    }
     val saved=remember(t,bot.revision){bot.downloaded(t)}
     val queued=t.key in bot.pins && !saved
     val active=bot.transfers.track==t

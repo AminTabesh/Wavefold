@@ -80,6 +80,10 @@ class AudioService:Service() {
         scope.launch {
             while(isActive) {
                 if(app.playing && !app.seeking) app.position=player?.currentPosition ?: 0
+                if(app.playing && widgetVisible && app.position/4000!=widgetStep){
+                    widgetStep=app.position/4000
+                    if(getSystemService(PowerManager::class.java).isInteractive)app.updateWaveform()
+                }
                 delay(if(app.playing)80L else 180L)
             }
         }
@@ -95,6 +99,24 @@ class AudioService:Service() {
         if(app.current==null)stopSelf()
         return START_NOT_STICKY
     }
+    var widgetVisible=false
+    private var widgetStep=-1
+    var artwork:PlaybackArtwork?=null
+        private set
+    private var artJob:Job?=null
+    private var audioUri:Uri?=null
+    fun reloadCover(){
+        val track=app.current ?: return
+        val uri=audioUri ?: return
+        artJob?.cancel()
+        artJob=scope.launch {
+            val result=runCatching{app.playbackArtwork(track,uri)}.getOrNull()
+            if(isActive && app.current?.key==track.key && audioUri==uri){
+                artwork=result
+                publish()
+            }
+        }
+    }
     private fun publish(){
         val t=app.current ?: return
         val status=when {
@@ -105,22 +127,31 @@ class AudioService:Service() {
         session.setPlaybackState(PlaybackState.Builder().setState(status,app.position.toLong(),if(app.playing)app.speed else 0f)
             .setActions(PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or PlaybackState.ACTION_PLAY_PAUSE or
                 PlaybackState.ACTION_SEEK_TO or PlaybackState.ACTION_SKIP_TO_NEXT or PlaybackState.ACTION_SKIP_TO_PREVIOUS or PlaybackState.ACTION_STOP).build())
-        session.setMetadata(MediaMetadata.Builder().putString(MediaMetadata.METADATA_KEY_TITLE,t.title)
+        val cover=artwork?.cover
+        session.setMetadata(MediaMetadata.Builder().apply {
+            if(cover!=null)putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART,cover)
+            if(t.album.isNotBlank())putString(MediaMetadata.METADATA_KEY_ALBUM,t.album)
+        }.putString(MediaMetadata.METADATA_KEY_TITLE,t.title)
             .putString(MediaMetadata.METADATA_KEY_ARTIST,t.artist).putLong(MediaMetadata.METADATA_KEY_DURATION,app.duration.toLong()).build())
         fun action(key:String,icon:Int)=Notification.Action.Builder(android.graphics.drawable.Icon.createWithResource(this,icon),key,
             PendingIntent.getService(this,0,Intent(this,AudioService::class.java).setAction(key),PendingIntent.FLAG_IMMUTABLE)).build()
         val open=PendingIntent.getActivity(this,0,Intent(this,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),PendingIntent.FLAG_IMMUTABLE)
         session.setSessionActivity(open)
         val n=Notification.Builder(this,"play").setContentTitle(t.title).setContentText(if(app.loading)translate("Preparing audio…",app.persian) else t.artist)
+            .apply{if(cover!=null)setLargeIcon(cover)}
             .setContentIntent(open).setSmallIcon(android.R.drawable.ic_media_play)
             .addAction(action("prev",android.R.drawable.ic_media_previous))
             .addAction(action("toggle",if(app.playing)android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play))
             .addAction(action("next",android.R.drawable.ic_media_next)).addAction(action("stop",android.R.drawable.ic_menu_close_clear_cancel))
             .setStyle(Notification.MediaStyle().setMediaSession(session.sessionToken).setShowActionsInCompactView(0,1,2)).build()
         startForeground(1,n)
+        app.refreshWidgets()
     }
-    private fun load(){
+    private fun load(autoDirection:Int=0){
         val t=app.current ?: return
+        artJob?.cancel()
+        artwork=null
+        audioUri=null
         prepare?.cancel()
         player?.release()
         player=null
@@ -140,6 +171,8 @@ class AudioService:Service() {
                     t.source!=0L -> app.telegram.audio(t)
                     else -> Uri.parse(t.key)
                 }
+                audioUri=uri
+                reloadCover()
                 val p=MediaPlayer()
                 player=p
                 p.setAudioAttributes(attrs)
@@ -164,7 +197,7 @@ class AudioService:Service() {
                 }
                 p.setOnCompletionListener {
                     if(player===it) {
-                        when(playbackAfterEnd(app.repeat,app.current==app.queue.lastOrNull())){
+                        when(playbackAfterEnd(app.repeat,app.current?.key==app.queue.lastOrNull(app::playable)?.key)){
                             "replay"->{seek(0);startAudio()}
                             "pause"->{pause();seek(0)}
                             else->move(1)
@@ -172,13 +205,21 @@ class AudioService:Service() {
                     }
                 }
                 p.setOnErrorListener { failed,_,_->
-                    if(player===failed){app.notifyUser("Can't play this audio file");finishPlayback()}
+                    if(player===failed && !skipMissing(t,autoDirection)){
+                        app.notifyUser("Can't play this audio file");finishPlayback()
+                    }
                     true
                 }
                 p.setDataSource(this@AudioService,uri)
                 p.prepareAsync()
             } catch(e:Exception) {
-                if(isActive){app.notifyUser(if(t.bot)app.bot.message(e) else "Audio unavailable");finishPlayback()}
+                if(isActive && !skipMissing(t,autoDirection)){
+                    if(t.oversized){
+                        app.matches.missing(t)
+                        app.matches.prompt=t
+                    } else app.notifyUser(if(t.bot)app.bot.message(e) else "Audio unavailable")
+                    finishPlayback()
+                }
             }
         }
     }
@@ -223,15 +264,30 @@ class AudioService:Service() {
         }
         publish()
     }
+    private fun skipMissing(t:Track,direction:Int):Boolean{
+        if(!t.oversized || direction==0)return false
+        app.matches.missing(t)
+        app.matches.scan()
+        val next=app.queue.playableNeighbor(t,direction,app.repeat==1,app::playable)
+        if(next==null)finishPlayback() else {
+            app.current=next
+            load(direction)
+        }
+        return true
+    }
     fun move(delta:Int){
-        val q=app.queue
-        if(q.isEmpty())return
-        if(delta!=0)app.direction=delta
-        app.current=q.nextItem(app.current,delta)
-        load()
+        val current=app.current ?: return
+        if(delta!=0){
+            app.direction=delta
+            app.current=app.queue.playableNeighbor(current,delta,true,app::playable) ?: return
+        }
+        load(delta)
     }
     fun finishPlayback(){
         sleep(0)
+        artJob?.cancel()
+        artwork=null
+        audioUri=null
         prepare?.cancel()
         player?.release()
         player=null
@@ -254,6 +310,7 @@ class AudioService:Service() {
             app.playing=false
             app.loading=false
             app.current=null
+            app.refreshWidgets()
         }
         super.onDestroy()
     }

@@ -91,13 +91,26 @@ private suspend fun lookup(t:Track):List<Verse> = withContext(Dispatchers.IO){
         }catch(e:CancellationException){throw e}
         catch(e:Exception){failed=true}
     }
+    var style by remember{mutableStateOf(false)}
+    var offset by remember{mutableIntStateOf(app.storage.getInt("lyricOffset",0))}
+    var size by remember{mutableIntStateOf(app.storage.getInt("lyricSize",23))}
+    var center by remember{mutableStateOf(app.storage.getBoolean("lyricCenter",false))}
+    var mint by remember{mutableStateOf(app.storage.getBoolean("lyricMint",false))}
+    LaunchedEffect(offset,size,center,mint){app.storage.edit().putInt("lyricOffset",offset).putInt("lyricSize",size).putBoolean("lyricCenter",center).putBoolean("lyricMint",mint).apply()}
     val verses=lines
     val fa=app.persian
     val timed=verses?.firstOrNull()?.ms?.let{it>=0}==true
     Column(Modifier.fillMaxWidth().background(Color(0xff174b36),RoundedCornerShape(24.dp)).padding(20.dp)){
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
             Text(if(fa)"متن آهنگ" else "Lyrics",fontWeight=FontWeight.Bold,fontSize=18.sp)
-            Text("LRCLIB",color=Sea,fontSize=12.sp)
+            Text("LRCLIB  ·  Aa",Modifier.clickable{style=!style}.padding(6.dp),color=Sea)
+        }
+        if(style){
+            Text("$size sp")
+            Slider(size.toFloat(),{size=it.toInt()},valueRange=14f..36f)
+            Text("$offset ms")
+            Slider(offset.toFloat(),{offset=it.toInt()},valueRange=-5000f..5000f,steps=99)
+            Row{TextButton({center=!center}){Text("Alignment")};TextButton({mint=!mint}){Text("Color")};TextButton({offset=0}){Text("Sync 0")}}
         }
         Spacer(Modifier.height(14.dp))
         if(verses.isNullOrEmpty()){
@@ -110,16 +123,18 @@ private suspend fun lookup(t:Track):List<Verse> = withContext(Dispatchers.IO){
         }else{
             val listState=rememberLazyListState()
             val active by remember(verses){derivedStateOf {
-                if(timed)verses.indexOfLast {it.ms<=app.position} else -1
+                if(timed)verses.indexOfLast {it.ms<=app.position+offset} else -1
             }}
             LaunchedEffect(active){
                 if(active>=0)listState.animateScrollToItem((active-1).coerceAtLeast(0))
             }
             LazyColumn(Modifier.heightIn(max=340.dp),state=listState){
                 itemsIndexed(verses){index,line->
-                    val color by animateColorAsState(if(!timed || index==active)Pearl else if(index<active)Sea else Pearl.copy(.55f),label="Line")
-                    Text(line.words,Modifier.fillMaxWidth().clickable(enabled=timed){app.service?.seek(line.ms)}.padding(vertical=7.dp),
-                        fontSize=23.sp,lineHeight=32.sp,fontWeight=FontWeight.Bold,color=color)
+                    val color by animateColorAsState(if(!timed || index==active)(if(mint)Green else Pearl) else if(index<active)Sea else Pearl.copy(.55f),label="Line")
+                    val rtl=line.words.any{it in '؀'..'ۿ' && it.isLetter()}
+                    Text(line.words,Modifier.fillMaxWidth().clickable(enabled=timed){app.service?.seek((line.ms-offset).coerceAtLeast(0))}.padding(vertical=7.dp),
+                        style=LocalTextStyle.current.copy(textDirection=if(rtl)androidx.compose.ui.text.style.TextDirection.Rtl else androidx.compose.ui.text.style.TextDirection.ContentOrLtr),
+                        textAlign=if(center)androidx.compose.ui.text.style.TextAlign.Center else if(rtl)androidx.compose.ui.text.style.TextAlign.Right else androidx.compose.ui.text.style.TextAlign.Left,fontSize=size.sp,lineHeight=(size+9).sp,fontWeight=FontWeight.Bold,color=color)
                 }
             }
         }

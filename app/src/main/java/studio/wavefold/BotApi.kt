@@ -111,7 +111,7 @@ internal fun readAudio(msg:JSONObject):Track? {
     return Track("bot:"+audio.getString("file_unique_id"),
         audio.optString("title").ifBlank {audio.optString("file_name").ifBlank {"Audio"}},
         audio.optString("performer").ifBlank {"Telegram"},audio.optInt("duration"),
-        fileId=audio.getString("file_id"),bytes=audio.optLong("file_size"))
+        fileId=audio.getString("file_id"),bytes=audio.optLong("file_size"),fileName=audio.optString("file_name"),document=msg.optJSONObject("audio")==null)
 }
 
 internal fun pairingSender(message:JSONObject, username:String, nonce:String):Long? {

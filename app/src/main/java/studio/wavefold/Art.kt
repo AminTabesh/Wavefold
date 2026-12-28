@@ -30,10 +30,21 @@ import kotlin.random.Random
 
 val Ink=Color(0xff0a0d0b)
 val Panel=Color(0xff19221d)
-val Green=Color(0xff35f47b)
+private val defaultGreen=Color(0xff35f47b)
+var activeAccent by mutableStateOf(defaultGreen)
+val Green get()=activeAccent
+fun readableAccent(color:Color?):Color {
+    if(color==null)return defaultGreen
+    val hsv=FloatArray(3)
+    android.graphics.Color.colorToHSV(color.toArgb(),hsv)
+    if(hsv[1]<.06f)return Color(0xffdae4ea)
+    return Color.hsv(hsv[0],hsv[1].coerceIn(.35f,.7f),1f).let{
+        if(it.luminance()<.42f)lerp(it,Color.White,.42f) else it
+    }
+}
 val Fog=Color(0xffa4b6ab)
 val Pearl=Color(0xfff4fff7)
-val Sea=Color(0xff56ef99)
+val Sea get()=if(Green==defaultGreen)Color(0xff56ef99) else lerp(Green,Color.White,.22f)
 private val skies=listOf(
     listOf(0xff064438,0xff31ce82,0xffdcffa4,0xff073324),
     listOf(0xff154464,0xff44aaa9,0xffc9ffce,0xff0f4053),
@@ -44,18 +55,24 @@ private val skies=listOf(
 
 private val covers=android.util.LruCache<String,ImageBitmap>(20)
 private val coverIO=Dispatchers.IO.limitedParallelism(2)
-@Composable fun Sleeve(t:Track,m:Modifier){
-    val context=LocalContext.current
-    val bot=(context.applicationContext as Wave).bot
-    val revision=if(t.bot)bot.revision else 0
-    val art by produceState<ImageBitmap?>(covers.get(t.key),t.key,revision){
-        value=covers.get(t.key)
-        if(value==null && !t.demo && t.source==0L){
-            value=withContext(coverIO){
-                runCatching {
+internal suspend fun Wave.readCover(t:Track,link:Uri?,custom:String?,audioUri:Uri?=null):ImageBitmap?{
+    val context=this
+    val coverKey=t.key+"|"+link+"|"+custom
+    covers.get(coverKey)?.let{return it}
+    if(t.demo || (t.source!=0L && audioUri==null))return null
+    return withContext(coverIO){
+        runCatching {
+                    if(custom!=null){
+                        val uri=Uri.parse(custom)
+                        val opts=BitmapFactory.Options().apply{inJustDecodeBounds=true}
+                        context.contentResolver.openInputStream(uri)?.use{BitmapFactory.decodeStream(it,null,opts)}
+                        while(max(opts.outWidth,opts.outHeight)/opts.inSampleSize>800)opts.inSampleSize*=2
+                        opts.inJustDecodeBounds=false
+                        return@runCatching context.contentResolver.openInputStream(uri)?.use{BitmapFactory.decodeStream(it,null,opts)}?.asImageBitmap()?.also{covers.put(coverKey,it)}
+                    }
                     val r=MediaMetadataRetriever()
                     val data=try{
-                        if(t.bot)r.setDataSource(bot.local(t)?.path ?: return@runCatching null) else r.setDataSource(context,Uri.parse(t.key))
+                        if(audioUri!=null)r.setDataSource(context,audioUri) else if(link!=null)r.setDataSource(context,link) else if(t.bot)r.setDataSource(bot.local(t)?.path ?: return@runCatching null) else r.setDataSource(context,Uri.parse(t.key))
                         r.embeddedPicture
                     } finally {r.release()} ?: return@runCatching null
                     val opts=BitmapFactory.Options().apply {inJustDecodeBounds=true}
@@ -63,10 +80,30 @@ private val coverIO=Dispatchers.IO.limitedParallelism(2)
                     opts.inJustDecodeBounds=false
                     opts.inSampleSize=1
                     while(max(opts.outWidth,opts.outHeight)/opts.inSampleSize>800)opts.inSampleSize*=2
-                    BitmapFactory.decodeByteArray(data,0,data.size,opts)?.asImageBitmap()?.also{covers.put(t.key,it)}
+                    BitmapFactory.decodeByteArray(data,0,data.size,opts)?.asImageBitmap()?.also{covers.put(coverKey,it)}
                 }.getOrNull()
-            }
-        }
+    }
+}
+
+@Composable fun Sleeve(t:Track,m:Modifier){
+    val context=LocalContext.current
+    val bot=(context.applicationContext as Wave).bot
+    val revision=if(t.bot)bot.revision else 0
+    val link=if(t.oversized)(context.applicationContext as Wave).matches.uri(t) else null
+    val app=context.applicationContext as Wave
+    app.artVersion
+    val custom=app.storage.getString("art:"+t.key,null)
+    val coverKey=t.key+"|"+link+"|"+custom
+    val art by produceState<ImageBitmap?>(covers.get(coverKey),coverKey,revision){
+        value=null
+        value=app.readCover(t,link,custom)
+    }
+    if(app.current?.key==t.key)LaunchedEffect(art,t.key){
+        val bitmap=art?.asAndroidBitmap()
+        val color=if(bitmap!=null)Color(android.graphics.Bitmap.createScaledBitmap(bitmap,1,1,true).getPixel(0,0))
+            else skies[(if(t.demo)t.key.last().digitToInt() else t.title.hashCode()).mod(skies.size)][1]
+        app.artColor=t.key to color
+        app.tint=t.key to lerp(Ink,color,.52f)
     }
     Crossfade(art,modifier=m,animationSpec=tween(330),label="Cover") { image->
         if(image!=null){
@@ -78,9 +115,19 @@ private val coverIO=Dispatchers.IO.limitedParallelism(2)
     }
 }
 @Composable private fun Landscape(t:Track){
+    Canvas(Modifier.fillMaxSize()){drawLandscape(t)}
+}
+internal fun landscapeBitmap(t:Track):android.graphics.Bitmap {
+    val bitmap=ImageBitmap(320,320)
+    androidx.compose.ui.graphics.drawscope.CanvasDrawScope().draw(
+        androidx.compose.ui.unit.Density(1f),androidx.compose.ui.unit.LayoutDirection.Ltr,
+        Canvas(bitmap),Size(320f,320f)
+    ){drawLandscape(t)}
+    return bitmap.asAndroidBitmap()
+}
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawLandscape(t:Track){
     val seed=if(t.demo)t.key.last().digitToInt() else t.title.hashCode()
     val colors=skies[seed.mod(skies.size)]
-    Canvas(Modifier.fillMaxSize()){
         val w=size.width
         val h=size.height
         val rand=Random(seed)
@@ -104,7 +151,6 @@ private val coverIO=Dispatchers.IO.limitedParallelism(2)
             drawPath(path,lerp(colors[1],colors[3],.28f+layer*.18f))
         }
         if(w>h*1.3f)drawRect(Brush.horizontalGradient(listOf(Ink.copy(.84f),Ink.copy(.46f),Color.Transparent)))
-    }
 }
 @Composable fun Glyph(icon:ImageVector,label:String,color:Color=Pearl,click:()->Unit){
     val tint by animateColorAsState(color,tween(220),label="Icon")
