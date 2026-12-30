@@ -3,6 +3,18 @@ name: Build and publish Wavefold
 on:
   push:
     tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing release tag to rebuild
+        required: true
+        type: string
+
+env:
+  RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+
+concurrency:
+  group: wavefold-release-${{ inputs.tag || github.ref_name }}
 
 permissions:
   contents: read
@@ -25,6 +37,8 @@ jobs:
         working-directory: desktop
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ env.RELEASE_TAG }}
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
@@ -53,6 +67,8 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ env.RELEASE_TAG }}
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -71,7 +87,7 @@ jobs:
           trap 'rm -f "$WAVEFOLD_KEYSTORE"' EXIT
           ./gradlew :app:testDebugUnitTest :app:assembleRelease
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify app/build/outputs/apk/release/app-release.apk
-          cp app/build/outputs/apk/release/app-release.apk "Wavefold-${GITHUB_REF_NAME}-android.apk"
+          cp app/build/outputs/apk/release/app-release.apk "Wavefold-${RELEASE_TAG}-android.apk"
       - uses: actions/upload-artifact@v4
         with:
           name: android
@@ -93,10 +109,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           cd release
+          if [[ "$(gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft 2>/dev/null)" == false ]]; then
+            echo "Release $RELEASE_TAG is already published."
+            exit 0
+          fi
           files=( *.apk *.dmg *.exe *.zip *.AppImage *.deb )
           sha256sum "${files[@]}" > SHA256SUMS.txt
-          if ! gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --draft --generate-notes --title "Wavefold ${GITHUB_REF_NAME#v}"
+          if ! gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --draft --generate-notes --title "Wavefold ${RELEASE_TAG#v}"
           fi
-          gh release upload "$GITHUB_REF_NAME" "${files[@]}" SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --clobber
-          gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft=false
+          gh release upload "$RELEASE_TAG" "${files[@]}" SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --clobber
+          gh release edit "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --draft=false
