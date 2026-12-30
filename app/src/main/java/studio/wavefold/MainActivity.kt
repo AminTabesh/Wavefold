@@ -56,9 +56,14 @@ class MainActivity:ComponentActivity(){
                     labelLarge=style.copy(fontSize=14.sp),labelMedium=style.copy(fontSize=12.sp),
                     titleLarge=style.copy(fontSize=22.sp),headlineSmall=style.copy(fontSize=24.sp))
             }
-            CompositionLocalProvider(Persian provides fa,LocalLayoutDirection provides if(fa)LayoutDirection.Rtl else LayoutDirection.Ltr){
+            CompositionLocalProvider(LocalGlass provides wave.glass,Persian provides fa,LocalLayoutDirection provides if(fa)LayoutDirection.Rtl else LayoutDirection.Ltr){
             MaterialTheme(typography=typography,colorScheme=darkColorScheme(primary=Green,onPrimary=Ink,background=Ink,surface=Panel,onSurface=Pearl,secondaryContainer=Panel)){
-                Surface(Modifier.fillMaxSize(),color=Ink,contentColor=Pearl){Home(wave)}
+                Surface(Modifier.fillMaxSize(),color=Ink,contentColor=Pearl){
+                    Box(Modifier.fillMaxSize()){
+                        if(wave.glass)GlassBackdrop(wave)
+                        Home(wave)
+                    }
+                }
             }
             }
         }
@@ -259,7 +264,7 @@ fun time(sec:Int)="${sec/60}:${(sec%60).toString().padStart(2,'0')}"
             }
             if(selecting && library){
                 val allSelected=tracks.isNotEmpty() && selection.size==tracks.size
-                Column(row.padding(bottom=12.dp).clip(corners).background(Panel)){
+                Column(row.padding(bottom=12.dp).glassPanel(corners)){
                     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
                         Glyph(if(allSelected)Marks.deselect else Marks.selectAll,
                             if(allSelected)"Deselect all" else "Select all",Green){
@@ -300,7 +305,7 @@ fun time(sec:Int)="${sec/60}:${(sec%60).toString().padStart(2,'0')}"
                             app.artVersion
                             if(list!=null)item{ArtPicker(app,"list:$list")}
                             item {
-                                Box(row.height(214.dp).clip(RoundedCornerShape(26.dp)).clickable {playCover(first)}){
+                                Box(row.height(214.dp).glassRim(RoundedCornerShape(26.dp)).clip(RoundedCornerShape(26.dp)).clickable {playCover(first)}){
                                     Sleeve(if(list!=null && app.storage.contains("art:list:$list"))first.copy(key="list:$list") else first,Modifier.fillMaxSize())
                                     Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(
                                         listOf(Color.Transparent,Ink.copy(.12f),Ink.copy(.88f)))))
@@ -339,7 +344,9 @@ fun time(sec:Int)="${sec/60}:${(sec%60).toString().padStart(2,'0')}"
                                 fun toggleTrack(){ chosen=if(checked)chosen-t.key else chosen+t.key }
                                 val layout=if(queue)drag.row(t) else Modifier.animateItem()
                                 Row(Modifier.fillMaxWidth().then(layout)
-                                    .background(if(checked)Panel else Color.Transparent)
+                                    .then(if(app.glass && (checked || t.key==cur?.key))
+                                        Modifier.padding(horizontal=6.dp).glassPanel(RoundedCornerShape(20.dp))
+                                        else Modifier.background(if(checked)Panel else Color.Transparent))
                                     .combinedClickable(
                                         onLongClick={ selecting=true;toggleTrack() },
                                         onClick={
@@ -404,7 +411,9 @@ fun time(sec:Int)="${sec/60}:${(sec%60).toString().padStart(2,'0')}"
                         LazyColumn(Modifier.weight(1f)){
                             items(entries,key={it.channelId ?: it.name}){ entry->
                                 val song=entry.keys.firstNotNullOfOrNull{indexed[it]}
-                                Row(Modifier.fillMaxWidth().clickable{
+                                Row(Modifier.fillMaxWidth().then(if(app.glass)
+                                    Modifier.padding(horizontal=12.dp,vertical=4.dp).glassPanel(RoundedCornerShape(22.dp))
+                                    else Modifier).clickable{
                                     if(entry.channelId!=null)channelId=entry.channelId else list=entry.name
                                 }.padding(horizontal=20.dp,vertical=10.dp),verticalAlignment=Alignment.CenterVertically){
                                     app.artVersion
@@ -445,7 +454,7 @@ fun time(sec:Int)="${sec/60}:${(sec%60).toString().padStart(2,'0')}"
             val last=remember {mutableStateOf(cur)}
             SideEffect { if(cur!=null)last.value=cur }
             val mini=cur ?: last.value
-            if(mini!=null) Column(row.padding(vertical=5.dp).clip(corners).background(Panel).clickable{resetSelection();queue=false;full=true}){
+            if(mini!=null) Column(row.padding(vertical=5.dp).glassPanel(if(app.glass)RoundedCornerShape(22.dp) else corners).clickable{resetSelection();queue=false;full=true}){
                 Row(Modifier.padding(8.dp),verticalAlignment=Alignment.CenterVertically){
                 AnimatedContent(mini,Modifier.weight(1f).clipToBounds(),transitionSpec={
                     val dir=app.direction
@@ -463,12 +472,15 @@ fun time(sec:Int)="${sec/60}:${(sec%60).toString().padStart(2,'0')}"
                 MiniProgress(app)
             }
             }
-            NavigationBar(containerColor=Ink,tonalElevation=0.dp,windowInsets=WindowInsets(0)){
+            NavigationBar(
+                modifier=if(app.glass)Modifier.padding(horizontal=10.dp,vertical=6.dp)
+                    .glassPanel(RoundedCornerShape(34.dp)) else Modifier,
+                containerColor=if(app.glass)Color.Transparent else Ink,tonalElevation=0.dp,windowInsets=WindowInsets(0)){
                 sections.forEachIndexed { i,name->
                     NavigationBarItem(!queue && i==tab,{go(i)},icon={
                         Icon(listOf(Marks.music,Marks.list,Icons.Default.Send,Marks.sliders)[i],null)
                     },label={Text(localized(name))},colors=NavigationBarItemDefaults.colors(selectedIconColor=Green,
-                        selectedTextColor=Green,unselectedIconColor=Fog,unselectedTextColor=Fog,indicatorColor=Panel))
+                        selectedTextColor=Green,unselectedIconColor=Fog,unselectedTextColor=Fog,indicatorColor=if(app.glass)Green.copy(.16f) else Panel))
                 }
             }
         }

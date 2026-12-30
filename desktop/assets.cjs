@@ -12,7 +12,7 @@ for (const file of fs.readdirSync('../app/src/main/java/studio/wavefold').filter
     dictionary[en.trim()] = fa.trim()
 }
 const icons = {}
-for (const key of 'Pencil Image PictureInPicture2 Fullscreen Keyboard ArrowDownWideNarrow SquareMinus ChevronRight ChevronLeft GripVertical SquareCheck Square AudioLines Library ListMusic Send Settings Download Search Plus ArrowLeft Trash2 Play Pause Shuffle Repeat Repeat1 SkipBack SkipForward Heart EllipsisVertical CircleCheck Cloud ListEnd ListPlus ListVideo ChevronDown ChevronUp X Volume2 Timer Gauge Music Check CircleX RefreshCw FolderOpen Wifi HardDrive Globe Bell Headphones Disc3 ListStart ArrowUp ArrowDown CloudOff Maximize2 Minimize2 RotateCcw RotateCw'.split(
+for (const key of 'Pill Pin Layers Monitor Ellipsis Maximize Minimize Pencil Image PictureInPicture2 Fullscreen Keyboard ArrowDownWideNarrow SquareMinus ChevronRight ChevronLeft GripVertical SquareCheck Square AudioLines Library ListMusic Send Settings Download Search Plus ArrowLeft Trash2 Play Pause Shuffle Repeat Repeat1 SkipBack SkipForward Heart EllipsisVertical CircleCheck Cloud ListEnd ListPlus ListVideo ChevronDown ChevronUp X Volume2 Timer Gauge Music Check CircleX RefreshCw FolderOpen Wifi HardDrive Globe Bell Headphones Disc3 ListStart ArrowUp ArrowDown CloudOff Maximize2 Minimize2 RotateCcw RotateCw'.split(
   ' ',
 )) {
   if (!lucide[key]) throw Error(key)

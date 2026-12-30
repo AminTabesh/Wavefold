@@ -363,7 +363,7 @@ function downloads() {
 function settings() {
   const toggle = (k, label, key) =>
     `<button class="line" ${attrs('setting', k)} role="switch" aria-checked="${!!state[k]}">${icon(key)}<strong>${tr(label)}</strong><i></i></button>`
-  return `<div class="options"><h3>${tr('Listening')}</h3><div class="group">
+  return `<div class="options">${appearanceSettings(toggle)}<h3>${tr('Listening')}</h3><div class="group">
     <div class="line">${icon('Keyboard')}${link('keys','Keyboard shortcuts')}${link('verse','Lyrics style')}</div>
     ${toggle('shuffleCover',state.fa?'پخش تصادفی از کاور':'Shuffle from cover','Shuffle')}<small>${state.fa?'پس از آهنگ روی کاور، بقیه تصادفی پخش شوند':'Shuffle the remaining songs after the featured track'}</small>
     ${toggle('dynamicColor',state.fa?'رنگ‌بندی بر اساس کاور':'Artwork colors','Image')}<small>${state.fa?'رنگ اصلی برنامه از کاور آهنگ در حال پخش گرفته شود':'Use the playing song’s colors throughout Wavefold'}</small>
@@ -379,10 +379,12 @@ function settings() {
 
 function player() {
   const t = tracks.get(current)
+  updateAppearance(t)
   document.body.classList.toggle('playing', !!t)
   document.body.classList.toggle('expanded', !!t && expanded)
   if (!t) {
     applyAccent(null)
+    sharePlayer()
     if(document.body.classList.contains('mini'))act('mini')
     $('aside').innerHTML = $('footer').innerHTML = ''
     return
@@ -390,14 +392,14 @@ function player() {
   document.body.style.setProperty('--tint',t.tint||'#'+colors[(t.demo?Number(t.id.slice(-1)):Math.abs([...t.title].reduce((n,c)=>(n*31+c.charCodeAt(0))|0,0)))%colors.length][1])
   applyAccent(document.body.style.getPropertyValue('--tint'))
   $('aside').innerHTML =
-    `<div class="summary">${button('expand', expanded ? 'ChevronDown' : 'Maximize2', expanded ? 'Minimize' : 'Show player')}<h3>${tr('Now playing')}</h3>
+    `<div class="deck"><div class="summary">${button('expand', expanded ? 'ChevronDown' : 'Maximize2', expanded ? 'Minimize' : 'Show player')}<h3>${tr('Now playing')}</h3>
     <small>${queue.indexOf(current) + 1} / ${queue.length}</small>${button('menu', 'EllipsisVertical', 'Options', current)}</div>
-    <div class="carousel">${cover(t, 'big')}</div><div class="summary">${info(t)}${download(t)}
+    <div class="carousel">${cover(t, 'big')}</div><div class="summary trackDetails">${info(t)}${download(t)}
     ${button('favorite', 'Heart', 'Favorite', current, favorite(current) ? 'liked' : '')}</div>
     <div class="tools" dir="ltr">${button('tools', 'Gauge', 'Playback tools', '', speed !== 1 ? 'green' : '')}
     <button ${attrs('skip', -10)}>−10</button><button ${attrs('skip', 10)}>+10</button>
-    ${button('mini','PictureInPicture2','Mini player')}${button('fullscreen','Fullscreen','Full screen')}
-    ${button('tools', 'Timer', 'Sleep timer', '', sleep ? 'green' : '')}</div><div id="lyrics"></div>`
+    ${button('mini','PictureInPicture2','Mini player')}${button('islandMode','Pill','Dynamic Island','',state.island?'green':'')}${button('fullscreen','Fullscreen','Full screen')}
+    ${button('tools', 'Timer', 'Sleep timer', '', sleep ? 'green' : '')}</div></div><div id="lyrics"></div>`
   $('footer').innerHTML = `<button class="song" ${attrs('expand')}>${cover(t)}${info(t)}</button>
     <div class="transport" dir="ltr"><div class="controls">
     ${button('shuffle', 'Shuffle', 'Shuffle', '', shuffle ? 'green' : '')}
@@ -412,11 +414,12 @@ function player() {
   if(document.body.classList.contains('mini')){
     const footer=$('footer')
     footer.querySelector('.song').replaceWith(...footer.querySelector('.song').children)
-    footer.querySelector('.extras').innerHTML=button('favorite','Heart','Favorite',current,favorite(current)?'liked':'')+button('mini','Maximize2','Restore player')
+    footer.querySelector('.extras').innerHTML=button('islandMode','Pill','Dynamic Island')+button('favorite','Heart','Favorite',current,favorite(current)?'liked':'')+button('mini','Maximize2','Restore player')
     footer.querySelector('.seek').dir='ltr'
     footer.insertAdjacentHTML('afterbegin',cover(t,'miniGlow'))
   }
   bindSlider(t)
+  sharePlayer()
   tick()
   if (state.lyrics && !t.demo && !state.offline) showLyrics(t)
 }
@@ -452,6 +455,7 @@ function tick() {
   $('#position').max = duration
   if (!scrubbing) $('#position').value = audio.currentTime
   drawTimeline()
+  if(state.island)wave.islandTime(islandProgress())
   $('#elapsed').textContent = loading ? '…' : time(Number($('#position').value))
   $('#duration').textContent = time(duration)
   for (const node of document.querySelectorAll('input[type=range]'))
@@ -486,6 +490,13 @@ function shuffled(ids, id) {
     ;[copy[i], copy[j]] = [copy[j], copy[i]]
   }
   return [id, ...copy]
+}
+function toggleQueueShuffle() {
+  shuffle = !shuffle
+  queue = shuffle
+    ? shuffled(queue, current)
+    : [...original.filter((id) => queue.includes(id)), ...queue.filter((id) => !original.includes(id))]
+  render()
 }
 async function play(id, advance = null) {
   const t = tracks.get(id)
@@ -537,6 +548,7 @@ async function play(id, advance = null) {
   } finally {
     if (run === sequence) {
       loading = false
+      sharePlayer()
       tick()
     }
   }
@@ -586,6 +598,7 @@ function toggle() {
 }
 audio.ontimeupdate = tick
 audio.onpause = audio.onplay = () => {
+  sharePlayer()
   const control = $('footer [data-action=toggle]')
   if (control)
     control.outerHTML = button(
@@ -692,6 +705,10 @@ async function act(action, arg) {
       return call('artwork',{index:+arg,reset:action==='autoCover'})
     case 'songArt':return call('artwork',{id:arg})
     case 'edit':return editDetails(arg)
+    case 'islandMode':
+      if(!current)return
+      if(state.islandHidePaused && audio.paused)return notice(state.fa?'ابتدا پخش را شروع کنید':'Resume playback to show the island')
+      return call('showIsland')
     case 'mini':
       if(!current&&!document.body.classList.contains('mini'))return
       document.body.classList.toggle('mini',await call('mini'))
@@ -790,11 +807,7 @@ async function act(action, arg) {
       return player()
     case 'shuffle':
       if (selecting && norm(query) && chosen.size) return chooseShuffle()
-      shuffle = !shuffle
-      queue = shuffle
-        ? shuffled(queue, current)
-        : [...original.filter((id) => queue.includes(id)), ...queue.filter((id) => !original.includes(id))]
-      return render()
+      return toggleQueueShuffle()
     case 'skip':
       audio.currentTime += +arg
       return
@@ -1000,7 +1013,7 @@ document.onkeydown = (e) => {
   if (popup.matches(':popover-open')) return popupKeys(e)
   if (panel.matches(':popover-open')) return
   if ((e.metaKey || e.ctrlKey) && e.key === 'f') return $('#search')?.focus()
-  if (e.target.tagName === 'INPUT') return
+  if (['INPUT','SELECT'].includes(e.target.tagName)) return
   if (e.key === 'Delete' && page === 'Play queue' && chosen.size) return removeQueue(selectedIds())
   if ((e.ctrlKey || e.metaKey) && e.key === 'a' && $('.song-actions,.selection')) {
     e.preventDefault()
@@ -1232,43 +1245,7 @@ function drawTimeline() {
   const canvas = $('.timeline canvas'),
     range = $('#position')
   if (!canvas || !current) return
-  const w = canvas.clientWidth,
-    h = canvas.clientHeight,
-    span = w - 16
-  if (span <= 0) return
-  const ratio = devicePixelRatio
-  canvas.width = w * ratio
-  canvas.height = h * ratio
-  const ctx = canvas.getContext('2d')
-  ctx.scale(ratio, ratio)
-  const x = 8 + span * (+range.value / (+range.max || 1)),
-    y = h / 2
-  const n = Math.max(2, Math.round(span / 4)),
-    emphasis = (scrubbing ? 1.3 : 1) * Math.min(1, h / 48)
-  ctx.lineWidth = 2.3
-  ctx.lineCap = 'round'
-  for (let i = 0; i <= n; i++) {
-    const bar = 8 + (span * i) / n
-    const wave = Math.abs(
-      Math.sin(i * 0.23 + seed) * 0.52 + Math.cos(i * 0.49) * 0.25 + Math.sin(i * 1.63) * 0.23,
-    )
-    const half = (3 + wave * 14) * emphasis
-    ctx.strokeStyle = bar <= x ? primaryColor : '#ffffff45'
-    ctx.beginPath()
-    ctx.moveTo(bar, y - half)
-    ctx.lineTo(bar, y + half)
-    ctx.stroke()
-  }
-  for (const [radius, color] of [
-    [11 * emphasis, primaryColor+'33'],
-    [6 * emphasis, primaryColor],
-    [2, '#0a0d0b'],
-  ]) {
-    ctx.fillStyle = color
-    ctx.beginPath()
-    ctx.arc(x, y, radius, 0, Math.PI * 2)
-    ctx.fill()
-  }
+  paintTimeline(canvas,+range.value/(+range.max||1),seed,scrubbing,primaryColor)
 }
 
 const popup = $('#popup')

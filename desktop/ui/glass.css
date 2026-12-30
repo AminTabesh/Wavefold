@@ -1,0 +1,119 @@
+/* Keep the cover and metadata in a single non-shrinking column, including with lyrics. */
+.deck {min-width:0;width:100%;margin-inline:auto}
+.deck .carousel {display:block;width:100%;flex:none}
+.deck .trackDetails {margin:0;min-height:0;padding:16px 0 14px}
+.trackDetails .info {gap:3px}
+.trackDetails .info strong {line-height:1.35;letter-spacing:-.3px}
+.trackDetails small {line-height:1.5;font-size:14px}
+.trackDetails button {flex:none}
+.deck .tools {display:flex;justify-content:space-evenly;gap:0;flex-wrap:wrap}
+.deck .tools button {padding:8px;min-height:38px;flex-shrink:0}
+.deck .tools .i {width:19px;height:19px}
+.Pill {transform:rotate(45deg)}
+body.expanded:not(.mini) {grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto}
+.expanded nav {display:none}
+.expanded.playing:not(.mini) aside {
+  grid-area:1/1;container-type:size;padding:0 clamp(20px,5vw,90px) 12px;
+}
+/* Reserve space for the heading, two lines of metadata and the action row. */
+.expanded aside .deck {max-width:clamp(310px,calc(100cqh - 206px),560px)}
+.expanded .deck .carousel {max-width:clamp(132px,calc(100cqh - 206px),560px);margin-inline:auto}
+.expanded .deck .summary:first-child {height:62px;min-height:62px}
+.expanded .trackDetails {padding:18px 0}
+.expanded .trackDetails strong {font-size:clamp(20px,2.1vw,26px)}
+.expanded #lyrics {max-width:560px;margin:20px auto 0}
+@container (max-height:460px){
+  .expanded aside .deck .summary:first-child {height:48px;min-height:48px}
+  .expanded .deck .trackDetails {padding:12px 0}
+  .expanded .deck .carousel {max-width:max(132px,calc(100cqh - 171px))}
+}
+@media(min-width:950px){
+  .expanded.playing:not(.mini) aside:has(#lyrics:not(:empty)){
+    display:grid;column-gap:5vw;
+    grid-template-columns:minmax(0,1fr) minmax(0,1fr);
+    grid-template-rows:auto;
+    padding:12px clamp(28px,6vw,120px) 24px;
+    align-content:safe center;
+    align-items:center;
+  }
+  .expanded.playing aside #lyrics:not(:empty) {grid-column:2;grid-row:1;width:100%;min-width:0;margin:0}
+  .expanded #lyrics>div {max-height:clamp(180px,46vh,620px)}
+}
+@media(max-width:499px){
+  .mini footer .extras button[data-action=favorite]{display:none}
+  .mini footer .extras button[data-action=islandMode]{display:flex}
+}
+.islandSettings {margin-top:12px;border-top:1px solid #ffffff20;padding-top:8px}
+.group button.line {margin-inline:-10px;width:calc(100% + 20px);padding-inline:10px}
+.choice {position:relative;max-width:65%;min-width:0}
+.choice .ChevronDown {position:absolute;inset-inline-end:11px;top:50%;transform:translateY(-50%);width:16px;height:16px;pointer-events:none}
+.islandSettings select {appearance:none;cursor:pointer;max-width:100%;text-overflow:ellipsis;font:inherit;border:1px solid #ffffff21;color:inherit;background:#111b18;border-radius:12px;padding:8px 12px;padding-inline-end:36px}
+.group .line strong {text-align:start}
+#ambient {display:none}
+
+/* Optional Liquid Glass. Frost the backdrop, keeping artwork, type and controls sharp. */
+body.glass {
+  isolation:isolate;
+  --panel:#29313f;
+  --ink:#080e15;
+  --pearl:#f6f9ff;
+  --fog:#becbd5;
+  --edge:inset 0 0 0 1px #e6f4ff20,inset 0 1px 0 #f3fcff38,inset 0 -1px 0 #0b152662;
+  --frost:blur(32px) saturate(1.35);
+  --surface:linear-gradient(139deg,#ffffff13,#ffffff04 40%,#ffffff0d),#111c2c75;
+  background:radial-gradient(ellipse at 6% 4%,#234554,transparent 58%),
+    radial-gradient(ellipse at 100% 92%,#28314e,transparent 65%),#0a111c;
+}
+.glass #ambient[src] {
+  display:block;position:fixed;inset:0;z-index:-1;pointer-events:none;
+  width:100%;height:100%;object-fit:cover;opacity:.46;
+  transform:scale(1.2);filter:blur(72px) saturate(1.38) brightness(.7);
+}
+.glass nav,.glass.playing aside,.glass.playing:not(.mini) footer,
+.glass .group,.glass .entry,.glass .search,.glass .selection,.glass #lyrics:not(:empty),
+.glass .tools,.glass .line select,.glass .row.selected {
+  background:var(--surface);
+  backdrop-filter:var(--frost);
+  box-shadow:var(--edge);
+}
+.glass nav {border-radius:0 25px 25px 0;padding-top:2px}
+[dir=rtl] .glass nav {border-radius:25px 0 0 25px}
+.glass.playing aside {border-radius:25px 0 0 25px}
+[dir=rtl] .glass.playing aside {border-radius:0 25px 25px 0}
+.glass.expanded.playing aside {border-radius:28px;margin-inline:8px;width:auto}
+.glass.playing:not(.mini) footer {
+  border-radius:28px;margin:10px 12px 12px;
+  background:linear-gradient(145deg,#ffffff17,#ffffff04 50%,#ffffff0e),#0b142695;
+  box-shadow:var(--edge),0 9px 28px #05081840;
+}
+.glass .deck .tools {border-radius:30px;box-shadow:var(--edge);background:#ffffff0b}
+.glass .deck .tools button {border-radius:50%}
+.glass .deck .tools button:hover,.glass .row:hover {background:#ffffff12}
+.glass .deck .carousel {box-shadow:0 16px 34px #060e1a50}
+.glass .hero {box-shadow:0 12px 32px #04091130}
+.glass .hero:before,.glass .carousel:after {
+  content:"";position:absolute;inset:0;pointer-events:none;z-index:1;
+  box-shadow:inset 0 1px 1px #fff6,inset 0 0 0 1px #ffffff30;border-radius:inherit
+}
+.glass nav .active,.glass .controls .primary,.glass .hero b,.glass .link.primary {
+  box-shadow:inset 0 1px 1px #ffffff9e,inset 0 -1px 1px #14261d40,0 5px 16px #02050830;
+  background-image:linear-gradient(160deg,#ffffff40,transparent 50%,#090f220d);
+}
+.glass nav .active {background-color:#ffffff12;border-radius:24px}
+.glass .group input,.glass .line select {background:#070c1538;box-shadow:inset 0 1px 4px #0002,inset 0 0 0 1px #ffffff1c}
+.glass .line option {background:#182232}
+.glass .selection {background-color:#0a101ecc}
+.glass :is(#popup,#panel) {
+  border-radius:19px;border:0;box-shadow:var(--edge),0 16px 46px #0006;
+  background:linear-gradient(135deg,#ffffff10,transparent 50%,#ffffff09),#101824dc;
+  backdrop-filter:blur(40px) saturate(1.5);
+}
+.glass.mini.playing footer {box-shadow:var(--edge)}
+.glass.mini footer:after {background:linear-gradient(150deg,#ffffff12,#06112377 65%,#06090d8f);box-shadow:var(--edge)}
+@media(max-width:790px){
+  .glass.playing:not(.mini) footer {margin:6px;border-radius:20px}
+  .glass .search:has(input:placeholder-shown:not(:focus)){box-shadow:none;background:none;backdrop-filter:none}
+}
+@media(max-width:650px){
+  .glass nav,[dir=rtl] .glass nav {margin:0 6px 6px;border-radius:24px}
+}

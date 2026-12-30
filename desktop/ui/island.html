@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src wave: data:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'">
+  <title>Wavefold Island</title>
+  <link rel="stylesheet" href="island.css">
+  <script defer src="icons.js"></script>
+  <script defer src="timeline.js"></script>
+  <script defer src="island.js"></script>
+</head>
+<body>
+  <main>
+    <div id="wash"></div>
+    <div id="player">
+      <div id="top">
+        <img alt="" draggable="false">
+        <div id="meta"><strong dir="auto"></strong><small dir="auto"></small></div>
+        <span id="meter" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+        <div id="modes">
+          <button data-key="settings" aria-controls="settings" aria-expanded="false"></button><button data-key="mini"></button><button data-key="restore"></button><button data-key="dismiss"></button>
+        </div>
+      </div>
+      <div id="scrub">
+        <time>0:00</time><div id="wave"><canvas></canvas><input type="range" min="0" max="1" step="0.01" value="0" aria-label="Seek"></div><time>0:00</time>
+      </div>
+      <div id="controls">
+        <button data-key="favorite"></button>
+        <button data-key="prev"></button>
+        <button data-key="toggle"></button>
+        <button data-key="next"></button>
+        <button data-key="shuffle"></button>
+      </div>
+    </div>
+    <section id="settings" inert></section>
+  </main>
+</body>
+</html>

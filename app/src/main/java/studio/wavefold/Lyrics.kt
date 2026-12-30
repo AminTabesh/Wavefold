@@ -100,7 +100,7 @@ private suspend fun lookup(t:Track):List<Verse> = withContext(Dispatchers.IO){
     val verses=lines
     val fa=app.persian
     val timed=verses?.firstOrNull()?.ms?.let{it>=0}==true
-    Column(Modifier.fillMaxWidth().background(Color(0xff174b36),RoundedCornerShape(24.dp)).padding(20.dp)){
+    Column(Modifier.fillMaxWidth().glassPanel(RoundedCornerShape(24.dp),Color(0xff174b36)).padding(20.dp)){
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
             Text(if(fa)"متن آهنگ" else "Lyrics",fontWeight=FontWeight.Bold,fontSize=18.sp)
             Text("LRCLIB  ·  Aa",Modifier.clickable{style=!style}.padding(6.dp),color=Sea)

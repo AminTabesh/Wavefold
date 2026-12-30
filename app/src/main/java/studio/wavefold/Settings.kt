@@ -51,7 +51,7 @@ object Marks {
 }
 
 @Composable fun SurfaceGroup(content:@Composable ColumnScope.()->Unit){
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Panel).padding(vertical=5.dp),content=content)
+    Column(Modifier.fillMaxWidth().glassPanel(RoundedCornerShape(22.dp)).padding(vertical=5.dp),content=content)
 }
 
 @Composable fun SettingLine(icon:ImageVector,title:String,note:String="",onClick:()->Unit,end:@Composable ()->Unit){
@@ -81,7 +81,8 @@ object Marks {
     LazyColumn(m.fillMaxWidth(),contentPadding=PaddingValues(start=18.dp,end=18.dp,bottom=28.dp)){
         item {
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(25.dp))
-                .background(Brush.linearGradient(listOf(Color(0xff174f35),Color(0xff12281d))))
+                .then(if(app.glass) Modifier.glassPanel(RoundedCornerShape(25.dp))
+                    else Modifier.background(Brush.linearGradient(listOf(Color(0xff174f35),Color(0xff12281d)))))
                 .clickable{app.showDownloads=true}.padding(20.dp)){
                 Row(verticalAlignment=Alignment.CenterVertically){
                     Icon(Marks.download,null,tint=Green)
@@ -92,6 +93,14 @@ object Marks {
                 Text(android.text.format.Formatter.formatFileSize(context,bytes),fontWeight=FontWeight.Bold,fontSize=34.sp)
                 Text(tr("${saved.size} tracks saved on this device","${saved.size} آهنگ روی این دستگاه"),color=Pearl.copy(.78f))
                 if(bot.transfers.track!=null)TransferBar(bot)
+            }
+            GroupHeading(tr("Appearance","ظاهر"))
+            SurfaceGroup {
+                Toggle(Marks.sliders,"Liquid Glass",app.glass,
+                    tr("Translucent controls and softened cover art","کنترل‌های شیشه‌ای با پس‌زمینهٔ محو از کاور آهنگ")){
+                    app.glass=it
+                    app.storage.edit().putBoolean("glass",it).apply()
+                }
             }
             GroupHeading(tr("Listening","پخش"))
             SurfaceGroup {

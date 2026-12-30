@@ -102,7 +102,10 @@ class AudioService:Service() {
     var widgetVisible=false
     private var widgetStep=-1
     var artwork:PlaybackArtwork?=null
-        private set
+        private set(value){
+            field=value
+            app.glassCover=value?.cover
+        }
     private var artJob:Job?=null
     private var audioUri:Uri?=null
     fun reloadCover(){
@@ -305,6 +308,7 @@ class AudioService:Service() {
         audio.abandonAudioFocusRequest(focus)
         player?.release()
         if(app.service===this){
+            artwork=null
             app.sleepUntil=0
             app.service=null
             app.playing=false

@@ -32,8 +32,8 @@ import androidx.compose.ui.window.DialogProperties
                 scaleX=.95f+.05f*alpha
                 scaleY=scaleX
                 translationY=(1f-alpha)*18.dp.toPx()
-            }.shadow(18.dp,shape).background(Color(0xff17201c),shape)
-            .border(1.dp,Color.White.copy(.09f),shape).clip(shape).padding(horizontal=16.dp,vertical=10.dp)){
+            }.shadow(18.dp,shape).then(if(LocalGlass.current)Modifier.glassPanel(shape,dense=true)
+                else Modifier.background(Color(0xff17201c),shape).border(1.dp,Color.White.copy(.09f),shape).clip(shape)).padding(horizontal=16.dp,vertical=10.dp)){
             CompositionLocalProvider(LocalContentColor provides Pearl){
                 Box(Modifier.fillMaxWidth().padding(vertical=10.dp)){
                     ProvideTextStyle(MaterialTheme.typography.titleMedium.copy(fontWeight=FontWeight.Bold)){title()}

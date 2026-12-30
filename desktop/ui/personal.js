@@ -1,5 +1,5 @@
-const shortcuts = {toggle:'Space',prev:'ArrowLeft',next:'ArrowRight',favorite:'KeyF',search:'Slash',mini:'KeyM',fullscreen:'KeyV',...JSON.parse(localStorage.keysWave||'{}')}
-const keyLabels={toggle:'Play / Pause',prev:'Previous',next:'Next',favorite:'Favorite',search:'Search',mini:'Mini player',fullscreen:'Full screen'}
+const shortcuts = {toggle:'Space',prev:'ArrowLeft',next:'ArrowRight',favorite:'KeyF',search:'Slash',mini:'KeyM',islandMode:'KeyI',fullscreen:'KeyV',...JSON.parse(localStorage.keysWave||'{}')}
+const keyLabels={toggle:'Play / Pause',prev:'Previous',next:'Next',favorite:'Favorite',search:'Search',mini:'Mini player',islandMode:'Dynamic Island',fullscreen:'Full screen'}
 const verseStyle = {size:20,offset:0,align:'start',color:'#ffffff',...JSON.parse(localStorage.verseStyle||'{}')}
 function applyVerse(){
   for(const [key,value] of Object.entries(verseStyle))

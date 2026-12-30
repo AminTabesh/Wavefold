@@ -9,6 +9,7 @@ const {
   Notification,
   protocol,
 } = require('electron')
+const {createIsland,displays,setIslandOptions,islandSettings}=require('./island.cjs')
 const fs = require('node:fs')
 const path = require('node:path')
 const { Readable } = require('node:stream')
@@ -23,7 +24,7 @@ const root = app.getPath('userData')
 const database = path.join(root, 'library.json')
 const file = (area, id) => path.join(root, area, createHash('sha256').update(id).digest('hex'))
 const MB = 1024 * 1024
-let tray, normalBounds, activeDownload
+let tray, normalBounds, activeDownload, updateIsland, quitting=false
 let win, state, client, current, downloading, connecting
 const transfers = new Map()
 
@@ -54,7 +55,7 @@ function tint(t){
 function snapshot() {
   const { secret, bot, tracks, folder,...rest } = state
   return {
-    ...rest,shuffleCover:state.shuffleCover!==false,folder:folder && path.basename(folder),
+    ...rest,...islandSettings(state),displays:displays(),shuffleCover:state.shuffleCover!==false,folder:folder && path.basename(folder),
     bot: bot && { name: bot.name, paired: !!bot.owner, last: bot.last },
     running: client?.running,
     tracks: tracks.map(({ path, fileId, ...t }) => ({
@@ -347,6 +348,15 @@ async function background() {
 async function command(action, arg) {
   const t = find(arg)
   switch (action) {
+    case 'showIsland':
+      if(!state.island){
+        state.island=true
+        save()
+        updateIsland()
+        updateTray()
+      }
+      hideMain()
+      return
     case 'mini':
       if(normalBounds){
         if(process.platform==='darwin')win.setWindowButtonVisibility(true)
@@ -505,7 +515,8 @@ async function command(action, arg) {
       if (client) client.paused = true
       return
     case 'settings':
-      for (const k of ['demo', 'offline', 'fa', 'lyrics', 'wifi', 'auto', 'favorites', 'notifications','dynamicColor','shuffleCover'])
+      setIslandOptions(state,arg)
+      for (const k of ['demo', 'offline', 'fa', 'lyrics', 'wifi', 'auto', 'favorites', 'notifications','dynamicColor','shuffleCover','glass'])
         if (typeof arg[k] === 'boolean') state[k] = arg[k]
       if ([512, 1024, 2048, 4096, 5120].includes(arg.limit)) {
         state.limit = arg.limit
@@ -594,19 +605,55 @@ async function command(action, arg) {
       throw Error('Unknown action')
   }
   save()
+  if(action==='settings'){updateIsland();updateTray()}
   if (['downloadsPause','retry','priority','pin', 'addSelection', 'toggle', 'settings', 'cancel'].includes(action)) resume()
   if (action === 'connect' || (action === 'settings' && arg.offline === false)) background()
 }
+function showMain(mode) {
+  if(!win || win.isDestroyed())return
+  if(win.isMinimized())win.restore()
+  if(mode==='restore' || mode==='mini')send('mode',mode)
+  win.show()
+  win.focus()
+}
+
+function hideMain(){
+  if(win.isFullScreen()){
+    const mac=process.platform==='darwin'
+    if(mac)win.once('leave-full-screen',()=>{if(!quitting && !win.isDestroyed())win.hide()})
+    win.setFullScreen(false)
+    if(mac)return
+  }
+  win.hide()
+}
+
+function toggleIsland(enabled){
+  state.island=enabled
+  save()
+  updateIsland()
+  updateTray()
+}
+
+function updateTray(){
+  tray.setContextMenu(Menu.buildFromTemplate([
+    {label:'Open Wavefold',click:()=>showMain('restore')},
+    {label:'Mini player',click:()=>showMain('mini')},
+    {label:'Dynamic Island',type:'checkbox',checked:!!state.island,click:item=>toggleIsland(item.checked)},
+    {type:'separator'},
+    ...[['Previous','prev'],['Play / Pause','toggle'],['Next','next']].map(([label,key])=>({label,click:()=>send('control',key)})),
+    {type:'separator'},{label:'Quit Wavefold',click:()=>app.quit()}
+  ]))
+}
+
 if (!app.requestSingleInstanceLock()) app.quit()
 else {
   protocol.registerSchemesAsPrivileged([
     { scheme: 'wave', privileges: { standard: true, secure: true, stream: true, supportFetchAPI: true } },
   ])
-  app.on('second-instance', () => {
-    win?.restore()
-    win?.focus()
-  })
-  app.on('window-all-closed', () => app.quit())
+  app.on('second-instance',()=>showMain())
+  app.on('activate',()=>showMain())
+  app.on('before-quit',()=>{quitting=true})
+  app.on('window-all-closed',()=>app.quit())
   app.whenReady().then(() => {
     for (const area of ['cache', 'downloads', 'art', 'temp'])
       fs.mkdirSync(path.join(root, area), { recursive: true })
@@ -638,6 +685,7 @@ else {
       return new Response(body, { status: range ? 206 : 200, headers })
     })
     ipcMain.handle('command', async (event, ...args) => {
+      if(event.sender!==win.webContents)return {error:'Unknown window'}
       try {
         return { result: await command(...args) }
       } catch (error) {
@@ -666,11 +714,20 @@ else {
     win.webContents.on('will-navigate', (event) => event.preventDefault())
     tray=new Tray(nativeImage.createFromPath(path.join(__dirname,'ui','tray.png')).resize({width:18,height:18}))
     tray.setToolTip('Wavefold')
-    tray.setContextMenu(Menu.buildFromTemplate([
-      {label:'Open Wavefold',click:()=>{win.show();win.focus()}},
-      ...[['Previous','prev'],['Play / Pause','toggle'],['Next','next']].map(([label,key])=>({label,click:()=>send('control',key)})),
-      {type:'separator'},{role:'quit'}
-    ]))
+    updateIsland=createIsland({
+      main:win,state,send,save,restore:showMain,
+      disable:()=>toggleIsland(false),refresh:()=>send('library',snapshot()),
+    })
+    updateTray()
+    if(process.platform==='win32'){
+      tray.on('click',()=>showMain())
+      win.on('session-end',()=>{quitting=true})
+    }
+    win.on('close',event=>{
+      if(quitting)return
+      event.preventDefault()
+      hideMain()
+    })
     win.loadFile('ui/index.html')
     win.on('focus', background)
     try {

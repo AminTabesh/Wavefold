@@ -1,7 +1,7 @@
 {
   "name": "wavefold",
   "productName": "Wavefold",
-  "version": "0.5.0",
+  "version": "0.5.3",
   "private": true,
   "description": "Personal Telegram music player",
   "author": "Wavefold",

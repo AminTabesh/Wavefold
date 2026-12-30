@@ -185,7 +185,7 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawLandscape(t:Tra
 @Composable fun PlayButton(active:Boolean,loading:Boolean=false,diameter:Int=52,click:()->Unit){
     val action=if(loading)"Cancel" else if(active)"Pause" else "Play"
     val description=localized(action)
-    IconButton(onClick=click,modifier=Modifier.size(diameter.dp).clip(CircleShape).background(Green)
+    IconButton(onClick=click,modifier=Modifier.size(diameter.dp).clip(CircleShape).background(Green).glassRim(CircleShape)
         .semantics{contentDescription=description}){
         Crossfade(action,animationSpec=tween(170),label="Transport"){state->
         Box(Modifier.fillMaxSize(),contentAlignment=androidx.compose.ui.Alignment.Center){

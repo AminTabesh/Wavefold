@@ -74,7 +74,8 @@ import kotlin.math.*
     val scroll=rememberScrollState()
     val accent by animateColorAsState(app.tint?.takeIf{it.first==t.key}?.second ?: listOf(Color(0xff174730),Color(0xff163d44),Color(0xff3f263c),
         Color(0xff283a54))[t.key.hashCode().mod(4)],tween(520),label="Cover tint")
-    BoxWithConstraints(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(accent,Ink,Ink)))){
+    BoxWithConstraints(Modifier.fillMaxSize().then(if(app.glass)Modifier
+        else Modifier.background(Brush.verticalGradient(listOf(accent,Ink,Ink))))){
         val side=minOf(maxWidth-44.dp,maxHeight*.43f,430.dp).coerceAtLeast(155.dp)
         Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(horizontal=22.dp).padding(bottom=28.dp),
             horizontalAlignment=Alignment.CenterHorizontally){
@@ -86,7 +87,7 @@ import kotlin.math.*
                 }
                 Glyph(Icons.Default.MoreVert,"Options",click=more)
             }
-            CoverCarousel(app,t,Modifier.size(side))
+            CoverCarousel(app,t,Modifier.size(side).glassRim(RoundedCornerShape(22.dp)))
             Row(Modifier.padding(top=16.dp),verticalAlignment=Alignment.CenterVertically){
                 Crossfade(t,Modifier.weight(1f),tween(180),label="Title"){song->
                     Column{
@@ -99,7 +100,9 @@ import kotlin.math.*
             }
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr){
                 key(t.key){Timeline(app,t)}
-                Row(Modifier.fillMaxWidth().padding(vertical=10.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween){
+                Row(Modifier.fillMaxWidth().padding(vertical=10.dp).then(if(app.glass)
+                    Modifier.glassPanel(RoundedCornerShape(44.dp)).padding(horizontal=5.dp,vertical=5.dp)
+                    else Modifier),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween){
                     Transport("Shuffle",if(app.shuffle)Green else Fog){
                         app.shuffle=!app.shuffle
                         app.queue=if(app.shuffle)app.queue.shuffleFrom(t) else app.queue.restoreOrder(app.originalQueue)
@@ -115,7 +118,7 @@ import kotlin.math.*
                         if(app.repeat==2)Text("1",Modifier.align(Alignment.TopEnd),color=Green)
                     }
                 }
-                Row(Modifier.fillMaxWidth().background(Panel.copy(.72f),RoundedCornerShape(28.dp)),horizontalArrangement=Arrangement.SpaceEvenly,verticalAlignment=Alignment.CenterVertically){
+                Row(Modifier.fillMaxWidth().glassPanel(RoundedCornerShape(28.dp),Panel.copy(.72f)),horizontalArrangement=Arrangement.SpaceEvenly,verticalAlignment=Alignment.CenterVertically){
                     Glyph(Marks.speed,tr("Playback tools","کنترل پخش"),if(app.speed!=1f)Green else Fog){tools=true}
                     for(delta in listOf(-10,10)){
                         IconButton({app.service?.seek(app.position+delta*1000)}){
