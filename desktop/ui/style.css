@@ -1071,3 +1071,13 @@ body.mini.playing footer {
   .mini footer .controls button.primary {padding:8px}
 }
 .mini output:not(:empty) {bottom:8px;font-size:12px;padding:6px 12px;max-width:90%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+#panel:has(.guideTabs) {width: min(490px, calc(100vw - 16px))}
+.guideTabs, .guideActions {display: flex; flex-wrap: wrap; gap: 8px}
+.guideActions {justify-content: flex-end; border-top: 1px solid #ffffff14; padding-top: 10px}
+.guideSteps {margin: 14px 0; padding-inline-start: 24px}
+.guideSteps li {padding-inline-start: 5px}
+.guideSteps li + li {margin-top: 13px}
+.guideSteps li::marker {color: var(--green); font-weight: 700}
+#panel .guideSteps p {margin: 3px 0 0}
+.guideSteps .link {margin-top: 5px}

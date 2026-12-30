@@ -31,8 +31,7 @@ async function run(){
   await p.click('.row[data-track="demo3"] .song')
   await p.waitForFunction(()=>audio.currentTime>.1)
   await go('Settings')
-  await pref('glass')
-  await p.waitForSelector('body.glass')
+  assert(await p.evaluate(() => state.glass && document.body.classList.contains('glass')))
   const created=app.waitForEvent('window')
   await pref('island')
   const island=await created

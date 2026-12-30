@@ -10,6 +10,7 @@ import androidx.activity.*
 import androidx.activity.compose.*
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.*
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.shape.*
@@ -23,6 +24,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
+import kotlin.math.abs
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.*
 import androidx.compose.ui.text.style.TextOverflow
@@ -140,6 +147,15 @@ fun time(sec:Int)="${sec/60}:${(sec%60).toString().padStart(2,'0')}"
     MatchingDialog(app)
     var editing by remember{mutableStateOf<Track?>(null)}
     editing?.let{EditSong(app,it){editing=null}}
+    var artworkTrack by remember { mutableStateOf<Track?>(null) }
+    artworkTrack?.let { song ->
+        ContextPanel(
+            onDismissRequest = { artworkTrack = null },
+            title = { Text(tr("Track artwork","تصویر آهنگ")) },
+            text = { ArtPicker(app, song.key) },
+            confirmButton = { TextButton({ artworkTrack = null }) { Text(localized("Done")) } },
+        )
+    }
     if(app.showDownloads){
         BackHandler{app.showDownloads=false}
         Column(Modifier.fillMaxSize().systemBarsPadding()){
@@ -300,23 +316,32 @@ fun time(sec:Int)="${sec/60}:${(sec%60).toString().padStart(2,'0')}"
                 if(queue && !selecting)drag.AutoScroll()
                 when {
                     library-> LazyColumn(Modifier.weight(1f),state=songList){
-                        if(!selecting && !search && !queue && tracks.isNotEmpty()){
-                            val first=featured ?: tracks.first()
+                        val nowPlaying = cur.takeUnless { nested || queue }
+                        val heroSong = nowPlaying ?: featured
+                        if(!selecting && !search && !queue && heroSong != null){
+                            val first = heroSong
+                            val onPlay = {
+                                if (nowPlaying != null) app.service?.toggle()
+                                else playCover(first)
+                                Unit
+                            }
                             app.artVersion
                             if(list!=null)item{ArtPicker(app,"list:$list")}
                             item {
-                                Box(row.height(214.dp).glassRim(RoundedCornerShape(26.dp)).clip(RoundedCornerShape(26.dp)).clickable {playCover(first)}){
+                                Box(row.height(214.dp).glassRim(RoundedCornerShape(26.dp)).clip(RoundedCornerShape(26.dp)).clickable(onClick = onPlay)){
                                     Sleeve(if(list!=null && app.storage.contains("art:list:$list"))first.copy(key="list:$list") else first,Modifier.fillMaxSize())
                                     Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(
                                         listOf(Color.Transparent,Ink.copy(.12f),Ink.copy(.88f)))))
                                     Icon(Marks.music,null,Modifier.align(Alignment.TopStart).padding(18.dp),tint=Green)
                                     Column(Modifier.align(Alignment.BottomStart).padding(18.dp).fillMaxWidth(.77f)){
-                                        Label(if(channel!=null)channel.title else if(list!=null)list.orEmpty() else if(first.bot)"Telegram" else if(first.demo)"Demo collection" else app.sources[first.source] ?: "On this device",13,Sea)
+                                        Label(if(nowPlaying != null) "Now playing" else if(channel!=null)channel.title else if(list!=null)list.orEmpty() else if(first.bot)"Telegram" else if(first.demo)"Demo collection" else app.sources[first.source] ?: "On this device",13,Sea)
                                         Spacer(Modifier.height(6.dp))
                                         Label(first.title,25)
                                         Label(first.artist,14,Pearl,false)
                                     }
-                                    PlayButtonBox(Modifier.align(Alignment.BottomEnd).padding(16.dp)){playCover(first)}
+                                    Box(Modifier.align(Alignment.BottomEnd).padding(16.dp)) {
+                                        PlayButton(nowPlaying != null && app.playing, nowPlaying != null && app.loading, click = onPlay)
+                                    }
                                 }
                                 if(first.demo && !nested && !bot.paired)Row(row,horizontalArrangement=Arrangement.SpaceBetween){
                                     TextButton({go(2)}){Text(localized("Connect Telegram"))}
@@ -454,23 +479,7 @@ fun time(sec:Int)="${sec/60}:${(sec%60).toString().padStart(2,'0')}"
             val last=remember {mutableStateOf(cur)}
             SideEffect { if(cur!=null)last.value=cur }
             val mini=cur ?: last.value
-            if(mini!=null) Column(row.padding(vertical=5.dp).glassPanel(if(app.glass)RoundedCornerShape(22.dp) else corners).clickable{resetSelection();queue=false;full=true}){
-                Row(Modifier.padding(8.dp),verticalAlignment=Alignment.CenterVertically){
-                AnimatedContent(mini,Modifier.weight(1f).clipToBounds(),transitionSpec={
-                    val dir=app.direction
-                    (slideInHorizontally(tween(260)){it*dir}+fadeIn()) togetherWith
-                        (slideOutHorizontally(tween(260)){-it*dir}+fadeOut())
-                },label="Mini player"){song->
-                    Row(verticalAlignment=Alignment.CenterVertically){
-                        SleeveSmall(song)
-                        Info(song,Modifier.weight(1f).padding(horizontal=10.dp))
-                    }
-                }
-                PlayButton(app.playing,app.loading,44){app.service?.toggle()}
-                Transport("Next"){app.service?.move(1)}
-                }
-                MiniProgress(app)
-            }
+            if (mini != null) MiniPlayer(app, mini) { resetSelection(); queue = false; full = true }
             }
             NavigationBar(
                 modifier=if(app.glass)Modifier.padding(horizontal=10.dp,vertical=6.dp)
@@ -548,6 +557,7 @@ fun time(sec:Int)="${sec/60}:${(sec%60).toString().padStart(2,'0')}"
             if(cur!=null && selected!=cur)MenuLine(Marks.next,tr("Play next","پخش بعدی")){app.enqueue(listOf(selected),true);menu=null}
             if(app.queue.none{it.key==selected.key})MenuLine(Marks.queueAdd,localized("Add to queue")){app.enqueue(listOf(selected));menu=null;app.notifyUser("Added to queue")}
             HorizontalDivider(color=Fog.copy(.16f))
+            MenuLine(Marks.music,tr("Choose artwork","انتخاب تصویر")){artworkTrack=selected;menu=null}
             if(!selected.demo && selected.source==0L)MenuLine(Marks.sliders,tr("Edit details","ویرایش اطلاعات")){editing=selected;menu=null}
             if(selected.oversized)MenuLine(Marks.folder,localized(if(app.matches.uri(selected)==null)"Locate file" else "Linked file")){menu=null;app.matches.prompt=selected}
             else if(selected.bot)DownloadAction(app,selected)
@@ -590,14 +600,68 @@ fun time(sec:Int)="${sec/60}:${(sec%60).toString().padStart(2,'0')}"
         confirmButton={TextButton({app.storage.edit().remove("art:list:$list").apply();app.lists=app.lists-list!!;app.save();delete=false;go(1)}){Text(localized("Delete"))}},
         dismissButton={TextButton({delete=false}){Text(localized("Cancel"))}})
 }
-@Composable private fun PlayButtonBox(m:Modifier,play:()->Unit){Box(m){PlayButton(false,click=play)}}
+@Composable private fun MiniPlayer(app: Wave, song: Track, openPlayer: () -> Unit) {
+    val canSkip = app.queue.count(app::playable) > 1
+    val previous = localized("Previous")
+    var drag by remember(song.key) { mutableFloatStateOf(0f) }
+    var dragging by remember(song.key) { mutableStateOf(false) }
+    val translation by animateFloatAsState(drag, if (dragging) snap() else spring(), label = "Mini player drag")
+    Column(
+        row.padding(vertical = 5.dp)
+            .glassPanel(if (app.glass) RoundedCornerShape(22.dp) else corners)
+            .semantics {
+                if (canSkip) customActions = listOf(CustomAccessibilityAction(previous) {
+                    app.service?.move(-1)
+                    true
+                })
+            }
+            .pointerInput(song.key, canSkip) {
+                if (!canSkip) return@pointerInput
+                detectHorizontalDragGestures(
+                    onDragStart = { dragging = true },
+                    onDragCancel = { dragging = false; drag = 0f },
+                    onDragEnd = {
+                        val offset = drag
+                        dragging = false
+                        drag = 0f
+                        if (abs(offset) >= minOf(56.dp.toPx(), size.width * .18f)) {
+                            app.service?.move(if (offset < 0) 1 else -1)
+                        }
+                    },
+                ) { _, delta -> drag = (drag + delta).coerceIn(-size.width.toFloat(), size.width.toFloat()) }
+            }
+            .clickable(onClick = openPlayer),
+    ) {
+        Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            AnimatedContent(song, Modifier.weight(1f).clipToBounds(), transitionSpec = {
+                val direction = app.direction
+                (slideInHorizontally(tween(260)) { it * direction } + fadeIn()) togetherWith
+                    (slideOutHorizontally(tween(260)) { -it * direction } + fadeOut())
+            }, label = "Mini player") { track ->
+                Row(Modifier.graphicsLayer { translationX = translation }, verticalAlignment = Alignment.CenterVertically) {
+                    SleeveSmall(track)
+                    Info(track, Modifier.weight(1f).padding(horizontal = 10.dp))
+                }
+            }
+            PlayButton(app.playing, app.loading, 44) { app.service?.toggle() }
+            Transport("Next") { app.service?.move(1) }
+        }
+        MiniProgress(app)
+    }
+}
 
 @Composable private fun Sources(app:Wave,m:Modifier,pick:()->Unit,open:(Long)->Unit,openChannel:(Long)->Unit){
     val tg=app.telegram
     var find by remember { mutableStateOf("") }
     var logout by remember {mutableStateOf(false)}
+    var help by remember { mutableStateOf(false) }
+    if (help) GettingStarted(app) { help = false }
     LazyColumn(m.fillMaxWidth(),contentPadding=PaddingValues(horizontal=20.dp,vertical=8.dp)){
         item {
+            SurfaceGroup {
+                MenuLine(Marks.music, tr("Getting started","شروع کار")) { help = true }
+            }
+            Spacer(Modifier.height(12.dp))
             SurfaceGroup {Box(Modifier.padding(14.dp)){BotPanel(app,openChannel)}}
             Spacer(Modifier.height(18.dp))
             Label("On this device",20)

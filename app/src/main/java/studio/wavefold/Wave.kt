@@ -28,7 +28,7 @@ class Wave : Application() {
     val storage by lazy { getSharedPreferences("wave", MODE_PRIVATE) }
     var artVersion by mutableIntStateOf(0)
     var shuffleCover by mutableStateOf(true)
-    var glass by mutableStateOf(false)
+    var glass by mutableStateOf(true)
     var glassCover by mutableStateOf<android.graphics.Bitmap?>(null)
     var dynamicColor by mutableStateOf(false)
     var artColor by mutableStateOf<Pair<String,androidx.compose.ui.graphics.Color>?>(null)
@@ -64,7 +64,7 @@ class Wave : Application() {
     override fun onCreate() {
         super.onCreate()
         shuffleCover=storage.getBoolean("shuffleCover",true)
-        glass=storage.getBoolean("glass",false)
+        glass=storage.getBoolean("glass",true)
         dynamicColor=storage.getBoolean("dynamicColor",false)
         lyricsEnabled=storage.getBoolean("lyrics",false)
         persian=storage.getBoolean("fa",false)

@@ -10,8 +10,8 @@ android {
         applicationId 'studio.wavefold'
         minSdk 26
         targetSdk 36
-        versionCode 8
-        versionName "0.5.4"
+        versionCode 9
+        versionName "0.5.5"
         buildConfigField 'int','TG_ID', providers.environmentVariable('TG_ID').getOrElse('0')
         buildConfigField 'String','TG_HASH','"' + providers.environmentVariable('TG_HASH').getOrElse('') + '"'
     }

@@ -34,6 +34,7 @@ const send = (name, data) => {
 const report = (error) => {
   if (error.name !== 'AbortError') send('notice', error.message)
 }
+const demoId = id => typeof id === 'string' && /^demo[0-4]$/.test(id)
 const find = (id) => state.tracks.find((track) => track.id === id)
 const saved = (id) => fs.existsSync(file('downloads', id))
 const local = (t) => t.path || file(saved(t.id) ? 'downloads' : 'cache', t.id)
@@ -55,7 +56,12 @@ function tint(t){
 function snapshot() {
   const { secret, bot, tracks, folder,...rest } = state
   return {
-    ...rest,...islandSettings(state),displays:displays(),shuffleCover:state.shuffleCover!==false,folder:folder && path.basename(folder),
+    ...rest,...islandSettings(state),glass:state.glass!==false,
+    demoArtwork: Array.from({length:5}, (_, index) => {
+      const id = 'demo' + index
+      const custom = fs.statSync(file('art', id), {throwIfNoEntry:false})?.mtimeMs
+      return custom ? {cover:true, custom, tint:tint({id})} : {}
+    }),displays:displays(),shuffleCover:state.shuffleCover!==false,folder:folder && path.basename(folder),
     bot: bot && { name: bot.name, paired: !!bot.owner, last: bot.last },
     running: client?.running,
     tracks: tracks.map(({ path, fileId, ...t }) => ({
@@ -410,8 +416,9 @@ async function command(action, arg) {
       break
     }
     case 'artwork':{
+      const demo = demoId(arg.id)
       const target=arg.id?find(arg.id):state.lists[arg.index]
-      if(!target)return
+      if(!target && !demo)return
       if(arg.reset && !arg.id){delete target.image;break}
       const {filePaths}=await dialog.showOpenDialog(win,{properties:['openFile'],filters:[{name:'Artwork',extensions:['jpg','jpeg','png']}]})
       if(!filePaths.length)return
@@ -421,9 +428,9 @@ async function command(action, arg) {
       const {width,height}=img.getSize()
       const scaled=img.resize(width>height?{width:Math.min(width,800)}:{height:Math.min(height,800)})
       if(arg.id){
-        if(find(arg.id)!==target)return
+        if(!demo && find(arg.id)!==target)return
         fs.writeFileSync(file('art',arg.id),scaled.toJPEG(88))
-        target.custom=Date.now()
+        if(target)target.custom=Date.now()
       }else target.image='data:image/jpeg;base64,'+scaled.toJPEG(84).toString('base64')
       break
     }
@@ -500,6 +507,9 @@ async function command(action, arg) {
     }
     case 'copy':
       if (state.bot?.nonce) clipboard.writeText('/start ' + state.bot.nonce)
+      return
+    case 'botFather':
+      await shell.openExternal('https://t.me/BotFather')
       return
     case 'open':
       if (state.bot?.nonce)
@@ -686,9 +696,10 @@ else {
         }
     protocol.handle('wave', (request) => {
       const url = new URL(request.url)
-      const track = find(url.pathname.slice(1))
-      if (!track) return new Response(null, { status: 404 })
-      const location = url.hostname === 'art' ? file('art', track.id) : local(track)
+      const id = url.pathname.slice(1)
+      const track = find(id)
+      if (!track && !(url.hostname === 'art' && demoId(id))) return new Response(null, { status: 404 })
+      const location = url.hostname === 'art' ? file('art', id) : local(track)
       const size = fs.statSync(location, { throwIfNoEntry: false })?.size
       if (!size) return new Response(null, { status: 404 })
       const range = /^bytes=([0-9]+)-([0-9]*)$/.exec(request.headers.get('range'))
@@ -697,7 +708,7 @@ else {
       if (start > end) return new Response(null, { status: 416 })
       const headers = { 'Accept-Ranges': 'bytes', 'Content-Length': String(end - start + 1) }
       if (range) headers['Content-Range'] = 'bytes ' + start + '-' + end + '/' + size
-      if (track.mime && url.hostname === 'audio') headers['Content-Type'] = track.mime
+      if (track?.mime && url.hostname === 'audio') headers['Content-Type'] = track.mime
       const body = Readable.toWeb(fs.createReadStream(location, { start, end }))
       return new Response(body, { status: range ? 206 : 200, headers })
     })

@@ -140,7 +140,8 @@ async function call(...args) {
 window.onunhandledrejection = (event) => notice(event.reason.message)
 function update(data) {
   state = data
-  tracks = new Map([...data.tracks, ...demos].map((t) => [t.id, t]))
+  const demoTracks = demos.map((t, index) => ({...t, ...data.demoArtwork?.[index]}))
+  tracks = new Map([...data.tracks, ...demoTracks].map((t) => [t.id, t]))
   queue = queue.filter((id) => tracks.has(id))
   if (current && !tracks.has(current)) {
     stop()
@@ -245,7 +246,7 @@ function channelKeys(c) {
 let featuredId = null
 const resizeArt = new ResizeObserver(([entry]) => {
   const { width, height } = entry.contentRect
-  const song=tracks.get(featuredId)
+  const song=tracks.get(entry.target.closest(".hero")?.dataset.arg)
   if (width && height && song && !song.cover)
     entry.target.src = landscape(song, true, width / height)
 })
@@ -253,14 +254,16 @@ function renderLibrary() {
   resizeArt.disconnect()
   const c = state.channels[channel]
   const ids = page === 'Play queue' ? queue : c ? channelKeys(c) : state.lists[list]?.ids
-  visible = (ids ? ids.map((id) => tracks.get(id)) : [...state.tracks, ...(state.demo ? demos : [])]).filter(
+  visible = (ids ? ids.map((id) => tracks.get(id)) : [...state.tracks, ...(state.demo ? demos.map(t => tracks.get(t.id)) : [])]).filter(
     (t) => available(t) && norm(t.title + ' ' + t.artist+' '+(t.album||'')).includes(norm(query)),
   )
   if (page !== 'Play queue') sortItems(visible, songSortKey())
   chosen = new Set(visible.filter((t) => chosen.has(t.id)).map((t) => t.id))
   const choices=visible.filter(playable)
-  const t=choices.find(song=>song.id===featuredId) || choices[Math.floor(Math.random()*choices.length)] || visible[0]
-  if(!query && !selecting)featuredId=t?.id
+  const featured = choices.find(song => song.id === featuredId) || choices[Math.floor(Math.random() * choices.length)] || visible[0]
+  if (!query && !selecting) featuredId = featured?.id
+  const nowPlaying = page === 'Library' && list == null && !channel && !query && !selecting && tracks.get(current)
+  const t = nowPlaying || featured
   if (!t) {
     $('section').innerHTML =
       (selecting ? selectionBar() : '') +
@@ -269,15 +272,17 @@ function renderLibrary() {
     return
   }
   const label =
+    (nowPlaying && 'Now playing') ||
     c?.title ||
     state.lists[list]?.name ||
     (t.demo ? 'Demo collection' : t.bot ? 'Telegram' : 'On this device')
   const hero =
     selecting || query || page === 'Play queue'
       ? ''
-      : `<button class="hero" ${attrs('start', t.id)}>
+      : `<button class="hero" ${attrs(nowPlaying ? 'heroToggle' : 'start', t.id)}
+           aria-label="${tr(nowPlaying ? (loading ? 'Cancel' : heroTransport()) : 'Play')} · ${esc(t.title)}">
     <img alt="" src="${state.lists[list]?.image||art(t,true)}">${icon('Music')}
-    <span class="headline"><small>${tr(label)}</small>${info(t)}</span><b>${icon('Play')}</b></button>`
+    <span class="headline"><small>${tr(label)}</small>${info(t)}</span><b>${icon(nowPlaying ? heroTransport() : 'Play')}</b></button>`
   $('section').innerHTML =
     hero +
     (selecting
@@ -317,7 +322,8 @@ function playlists() {
 }
 function sources() {
   const bot = state.bot
-  return `<div class="options"><div class="group"><div class="line">${icon('FolderOpen')}<strong>${tr('On this device')}</strong>${link('pick', 'Import audio')}</div></div>
+  return `<div class="options"><div class="group"><div class="line">${icon('Send')}<strong>${tr('Getting started')}</strong>${link('guide', 'Open guide', 'bot', 'primary')}</div></div>
+    <div class="group"><div class="line">${icon('FolderOpen')}<strong>${tr('On this device')}</strong>${link('pick', 'Import audio')}</div></div>
     <h3>${tr('Smart Local Matching')}</h3><div class="group"><p>${tr('Save Telegram audio over 20 MB in a folder and select it here.')}</p>
     ${matchingReview()}${state.folder?'<strong>'+esc(state.folder)+'</strong>':''}<div class="wrap">${link('folder','Choose folder')}${state.folder?link('scan','Scan now')+link('stopFolder','Stop scanning','','danger'):''}</div></div>
     <h3>${tr('Telegram')}</h3><div class="group">
@@ -548,6 +554,7 @@ async function play(id, advance = null) {
   } finally {
     if (run === sequence) {
       loading = false
+      refreshHeroTransport()
       sharePlayer()
       tick()
     }
@@ -581,6 +588,17 @@ function move(delta, ended = false) {
   if(!ended || repeat===1)next.push(...ordered.slice(0,i+1))
   if(next.length)return play(next[0],next.slice(1))
 }
+function heroTransport() {
+  return loading ? 'X' : audio.paused ? 'Play' : 'Pause'
+}
+function refreshHeroTransport() {
+  const hero = $('.hero[data-action=heroToggle]')
+  const song = tracks.get(current)
+  if (!hero || !song || hero.dataset.arg !== current) return
+  const transport = heroTransport()
+  hero.querySelector('b').innerHTML = icon(transport)
+  hero.setAttribute('aria-label', text(transport === 'X' ? 'Cancel' : transport) + ' · ' + song.title)
+}
 function toggle() {
   if (!current) {
     const first = queue.find((id) => playable(tracks.get(id)))
@@ -598,6 +616,7 @@ function toggle() {
 }
 audio.ontimeupdate = tick
 audio.onpause = audio.onplay = () => {
+  refreshHeroTransport()
   sharePlayer()
   const control = $('footer [data-action=toggle]')
   if (control)
@@ -688,6 +707,11 @@ async function act(action, arg) {
       render()
       return notice(count(queue.length)+' · '+song.artist)
     }
+    case 'guide': return showGuide(arg === 'player')
+    case 'guideDone':
+      panel.hidePopover()
+      if (arg === 'bot') $('#token')?.focus()
+      return
     case 'storage':return storageReport()
     case 'keys':return keyMenu()
     case 'verse':return verseMenu()
@@ -703,7 +727,9 @@ async function act(action, arg) {
     case 'pickCover':case 'autoCover':
       panel.hidePopover()
       return call('artwork',{index:+arg,reset:action==='autoCover'})
-    case 'songArt':return call('artwork',{id:arg})
+    case 'songArt':
+      if(panel.matches(':popover-open'))panel.hidePopover()
+      return call('artwork',{id:arg})
     case 'edit':return editDetails(arg)
     case 'islandMode':
       if(!current)return
@@ -796,6 +822,7 @@ async function act(action, arg) {
     }
     case 'mix':
       return chooseShuffle()
+    case 'heroToggle':
     case 'toggle':
       return toggle()
     case 'prev':
@@ -1092,7 +1119,7 @@ async function addPlaylist(name, create = false) {
   notice('Added to playlist')
 }
 function libraryTracks() {
-  return [...state.tracks, ...(state.demo ? demos : [])].filter(available)
+  return [...state.tracks, ...(state.demo ? demos.map(t => tracks.get(t.id)) : [])].filter(available)
 }
 function chooseShuffle() {
   if (!norm(query)) return shuffleTracks(selecting ? visible.filter((t) => chosen.has(t.id)) : visible)
@@ -1365,6 +1392,7 @@ function trackMenu(id, anchor, event) {
     item('playlistMenu', 'ListPlus', 'Add to playlist', 'branch'),
     item('create', 'Plus', 'New playlist'),
     !t.demo && item('edit','Pencil','Edit details'),
+    item('songArt','Image','Choose artwork'),
     '<hr>',
     current && current !== id && item('nextUp', 'ListStart', 'Play next'),
     i < 0 ? item('append', 'ListEnd', 'Add to queue') : item('unqueue', 'CircleX', 'Remove from queue'),

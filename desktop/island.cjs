@@ -160,7 +160,7 @@ function createIsland({main,state,send,save,restore,disable,refresh}) {
     const free=s.islandPosition==='free'
     const anchor=free ? state.islandAnchor || {x:.5,y:0} : null
     if(anchor)Object.assign(bounds,placement(area,width,height,anchor))
-    const config={anchor,...s,displays:displays(),glass:!!state.glass,fa:!!state.fa,scale,edge,bottom}
+    const config={anchor,...s,displays:displays(),glass:state.glass!==false,fa:!!state.fa,scale,edge,bottom}
     const signature=JSON.stringify([bounds,config])
     if(configured!==signature){
       overlay.setAlwaysOnTop(s.islandPinned,'floating')
