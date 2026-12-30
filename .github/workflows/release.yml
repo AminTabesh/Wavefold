@@ -142,6 +142,10 @@ jobs:
             echo "Release $RELEASE_TAG is already published."
             exit 0
           fi
+          # Recovery can reuse a DMG already uploaded to the draft for this tag.
+          if ! compgen -G '*.dmg' >/dev/null; then
+            gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --pattern 'Wavefold-mac-arm64.dmg'
+          fi
           files=( *.apk *.dmg *.exe *.zip *.AppImage *.deb )
           sha256sum "${files[@]}" > SHA256SUMS.txt
           if ! gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
