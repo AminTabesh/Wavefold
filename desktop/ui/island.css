@@ -1,7 +1,7 @@
-@font-face {font-family:Dana;src:url(dana.ttf)}
+@font-face {font-family:"Noto Sans Arabic";src:url(noto_sans_arabic.ttf);font-weight:100 900}
 * {box-sizing:border-box;user-select:none}
 html {overflow:clip}
-body {margin:0;height:100vh;overflow:clip;font:14px system-ui,Dana,sans-serif;color:#fff;--accent:#56ef99}
+body {margin:0;height:100vh;overflow:clip;font:14px system-ui,"Noto Sans Arabic",sans-serif;color:#fff;--accent:#56ef99}
 main {
   position:absolute;top:10px;left:50%;transform:translateX(-50%) scale(var(--scale,1));transform-origin:top;
   width:254px;height:44px;background:#050506;border-radius:26px;overflow:clip;
@@ -81,7 +81,7 @@ svg {width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-
 #settings[inert] {transform:translateY(12px) scale(.98)}
 #settings {
   inset:10px 24px 12px;display:grid;grid-template-rows:36px;grid-auto-rows:1fr;
-  font:500 13px system-ui,Dana,sans-serif;
+  font:500 13px system-ui,"Noto Sans Arabic",sans-serif;
 }
 #settings button {display:flex;align-items:center;font:inherit;border-radius:8px;padding:0;min-width:0}
 #settings svg {width:16px;height:16px;stroke-width:1.9;flex:none}

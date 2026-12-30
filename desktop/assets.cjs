@@ -2,7 +2,9 @@ const fs = require('node:fs')
 const lucide = require('lucide')
 const { PNG } = require('pngjs')
 const res = '../app/src/main/res/'
-for (const font of ['dana.ttf', 'dana_bold.ttf']) fs.copyFileSync(res + 'font/' + font, 'ui/' + font)
+fs.copyFileSync(res + 'font/noto_sans_arabic.ttf', 'ui/noto_sans_arabic.ttf')
+fs.copyFileSync('../app/src/main/assets/licenses/NotoSansArabic.txt', 'ui/NotoSansArabic-OFL.txt')
+fs.copyFileSync('../LICENSE', 'ui/Wavefold-LICENSE.txt')
 const dictionary = {}
 for (const file of fs.readdirSync('../app/src/main/java/studio/wavefold').filter((f) => f.endsWith('.kt'))) {
   const code = fs.readFileSync('../app/src/main/java/studio/wavefold/' + file, 'utf8')

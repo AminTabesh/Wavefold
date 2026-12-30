@@ -205,6 +205,12 @@ function trim(clear = false) {
 }
 async function checkWifi() {
   if (!state.wifi) return
+  if (process.platform === 'linux') {
+    const { stdout } = await exec('ip', ['route', 'get', '1.1.1.1']).catch(() => ({ stdout: '' }))
+    const device = stdout.match(/\bdev\s+([^\s/]+)/)?.[1]
+    if (device && ['wireless', 'phy80211'].some(entry => fs.existsSync(path.join('/sys/class/net', device, entry)))) return
+    throw Error('Waiting for Wi-Fi')
+  }
   const { stdout } =
     process.platform === 'darwin'
       ? await exec('/bin/sh', [
@@ -325,10 +331,18 @@ async function resume() {
     downloading = false
   }
 }
+function requireLinuxKeyring() {
+  if (process.platform !== 'linux') return
+  if (!safeStorage.isEncryptionAvailable() ||
+      ['basic_text', 'unknown'].includes(safeStorage.getSelectedStorageBackend())) {
+    throw Error('Unlock a supported system keyring before connecting a Telegram bot')
+  }
+}
 function restore() {
   client?.controller.abort()
   client = null
   if (state.secret && !state.offline) {
+    requireLinuxKeyring()
     const token = safeStorage.decryptString(Buffer.from(state.secret, 'base64'))
     client = new Telegram(token, state, save, merge)
   }
@@ -472,6 +486,7 @@ async function command(action, arg) {
       return 'wave://audio/' + arg
     case 'connect': {
       if (connecting || state.bot || state.offline) return
+      requireLinuxKeyring()
       connecting = new Telegram(arg.trim(), state, save, merge)
       try {
         const bot = await connecting.connect()
@@ -624,7 +639,9 @@ function hideMain(){
     win.setFullScreen(false)
     if(mac)return
   }
-  win.hide()
+  // Keep a taskbar entry on desktops without tray support.
+  if (process.platform === 'linux') win.minimize()
+  else win.hide()
 }
 
 function toggleIsland(enabled){

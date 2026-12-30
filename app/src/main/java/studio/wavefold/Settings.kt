@@ -137,7 +137,7 @@ object Marks {
                 SettingLine(Marks.globe,tr("Language","زبان"),onClick={
                     app.persian=!app.persian
                     app.storage.edit().putBoolean("fa",app.persian).apply()
-                }){Text(tr("فارسی","English"),color=Green,fontFamily=if(!app.persian)Dana else androidx.compose.ui.text.font.FontFamily.SansSerif)}
+                }){Text(tr("فارسی","English"),color=Green,fontFamily=if(!app.persian)PersianFont else androidx.compose.ui.text.font.FontFamily.SansSerif)}
             }
             GroupHeading(tr("Downloads & storage","دانلود و فضای ذخیره‌سازی"))
             SurfaceGroup {

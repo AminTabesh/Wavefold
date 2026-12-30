@@ -1,12 +1,4 @@
-@font-face {
-  font-family: Dana;
-  src: url(dana.ttf);
-}
-@font-face {
-  font-family: Dana;
-  font-weight: 600 900;
-  src: url(dana_bold.ttf);
-}
+@font-face {font-family:"Noto Sans Arabic";src:url(noto_sans_arabic.ttf);font-weight:100 900}
 :root {
   color-scheme: dark;
   --ink: #0a0d0b;
@@ -28,7 +20,7 @@ body {
   color: var(--pearl);
   font:
     15px system-ui,
-    Dana,
+    "Noto Sans Arabic",
     sans-serif;
   display: grid;
   grid-template-columns: 208px minmax(0, 1fr);
@@ -38,7 +30,7 @@ body {
   user-select: none;
 }
 :lang(fa) {
-  font-family: Dana, system-ui;
+  font-family: "Noto Sans Arabic", system-ui;
 }
 button,
 input {
@@ -1030,7 +1022,7 @@ details summary {cursor:pointer;color:var(--sea);padding:12px 0}
 .mac:not(.mini) {padding-top:30px}
 .mac:not(.mini)::before {content:"";position:fixed;inset:0 0 auto;height:30px;app-region:drag}
 #lyrics .verses > [dir] {display:block;width:100%;text-align:var(--verse-align);unicode-bidi:isolate}
-#lyrics .verses > [dir=rtl] {direction:rtl;font-family:Dana,system-ui}
+#lyrics .verses > [dir=rtl] {direction:rtl;font-family:"Noto Sans Arabic",system-ui}
 #lyrics:not(:empty) {background:color-mix(in srgb,var(--green) 14%,#101812)}
 body.mini {display:block;min-width:0;min-height:0}
 body.mini :is(nav,main,aside) {display:none}

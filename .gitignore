@@ -10,3 +10,6 @@ desktop/dist/
 desktop/ui/*.ttf
 desktop/ui/icons.js
 desktop/build/
+desktop/ui/*-LICENSE.txt
+desktop/ui/*-OFL.txt
+*.keystore

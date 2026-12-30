@@ -49,7 +49,7 @@ class MainActivity:ComponentActivity(){
             val fa=wave.persian
             val artwork=wave.artColor?.takeIf{wave.dynamicColor && it.first==wave.current?.key}?.second
             LaunchedEffect(artwork){activeAccent=readableAccent(artwork)}
-            val family=if(fa)Dana else FontFamily.SansSerif
+            val family=if(fa)PersianFont else FontFamily.SansSerif
             val typography=remember(fa){
                 val style=androidx.compose.ui.text.TextStyle(fontFamily=family)
                 Typography(bodyLarge=style.copy(fontSize=16.sp),bodyMedium=style.copy(fontSize=14.sp),

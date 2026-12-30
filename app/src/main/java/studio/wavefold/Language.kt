@@ -3,7 +3,7 @@ package studio.wavefold
 import androidx.compose.runtime.*
 import androidx.compose.ui.text.font.*
 
-val Dana = FontFamily(Font(R.font.dana),Font(R.font.dana_bold,FontWeight.SemiBold))
+val PersianFont = FontFamily(Font(R.font.noto_sans_arabic))
 val Persian = compositionLocalOf {false}
 
 private val strings=mapOf(

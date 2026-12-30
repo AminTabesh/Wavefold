@@ -1,7 +1,7 @@
 {
   "name": "wavefold",
   "productName": "Wavefold",
-  "version": "0.5.3",
+  "version": "0.5.4",
   "private": true,
   "description": "Personal Telegram music player",
   "author": "Wavefold",
@@ -10,7 +10,8 @@
     "prepare": "node assets.cjs",
     "start": "electron .",
     "mac": "electron-builder --mac dmg --arm64",
-    "win": "electron-builder --win nsis zip --x64"
+    "win": "electron-builder --win nsis zip --x64",
+    "linux": "electron-builder --linux AppImage deb --x64"
   },
   "build": {
     "appId": "studio.wavefold.desktop",
@@ -28,7 +29,11 @@
     "win": {
       "signExecutable": false
     },
-    "artifactName": "Wavefold-${os}-${arch}.${ext}"
+    "artifactName": "Wavefold-${os}-${arch}.${ext}",
+    "linux": {
+      "category": "AudioVideo;Audio;Player",
+      "maintainer": "Wavefold <AminTabesh@users.noreply.github.com>"
+    }
   },
   "devDependencies": {
     "electron": "^45.8.2",
@@ -39,5 +44,11 @@
   },
   "dependencies": {
     "music-metadata": "^13.9.1"
+  },
+  "license": "MIT",
+  "homepage": "https://github.com/AminTabesh/Wavefold",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/AminTabesh/Wavefold.git"
   }
 }

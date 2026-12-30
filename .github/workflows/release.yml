@@ -1,0 +1,100 @@
+name: Build and publish Wavefold
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            target: mac
+          - runner: windows-2025
+            target: win
+          - runner: ubuntu-24.04
+            target: linux
+    runs-on: ${{ matrix.runner }}
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - run: npm ci
+      - if: matrix.target == 'linux'
+        run: sudo apt-get update && sudo apt-get install -y xvfb openbox
+      - run: npm run ${{ matrix.target }} -- --publish never
+      - if: matrix.target == 'linux'
+        run: |
+          dpkg-deb --info dist/*.deb
+          xvfb-run -a bash -c 'openbox & exec node --test --test-timeout=120000 matching.test.cjs telegram.test.cjs && node smoke.test.cjs ./dist/linux-unpacked/wavefold'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.target }}
+          if-no-files-found: error
+          path: |
+            desktop/dist/*.dmg
+            desktop/dist/*.exe
+            desktop/dist/*.zip
+            desktop/dist/*.AppImage
+            desktop/dist/*.deb
+
+  android:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Build and verify signed APK
+        env:
+          WAVEFOLD_KEYSTORE_B64: ${{ secrets.WAVEFOLD_KEYSTORE_B64 }}
+          WAVEFOLD_KEYSTORE_PASSWORD: ${{ secrets.WAVEFOLD_KEYSTORE_PASSWORD }}
+        run: |
+          sdkmanager 'platforms;android-36' 'build-tools;35.0.0'
+          export WAVEFOLD_KEYSTORE="$RUNNER_TEMP/wavefold.keystore"
+          umask 077
+          printf '%s' "$WAVEFOLD_KEYSTORE_B64" | base64 --decode > "$WAVEFOLD_KEYSTORE"
+          trap 'rm -f "$WAVEFOLD_KEYSTORE"' EXIT
+          ./gradlew :app:testDebugUnitTest :app:assembleRelease
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify app/build/outputs/apk/release/app-release.apk
+          cp app/build/outputs/apk/release/app-release.apk "Wavefold-${GITHUB_REF_NAME}-android.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android
+          if-no-files-found: error
+          path: Wavefold-*-android.apk
+
+  publish:
+    needs: [desktop, android]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: release
+          merge-multiple: true
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd release
+          files=( *.apk *.dmg *.exe *.zip *.AppImage *.deb )
+          sha256sum "${files[@]}" > SHA256SUMS.txt
+          if ! gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --draft --generate-notes --title "Wavefold ${GITHUB_REF_NAME#v}"
+          fi
+          gh release upload "$GITHUB_REF_NAME" "${files[@]}" SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --clobber
+          gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft=false
