@@ -234,7 +234,7 @@ async function launch() {
   for(const w of [560,360,720]){
     await app.evaluate(({BrowserWindow},width)=>BrowserWindow.getAllWindows()[0].setContentSize(width,144),w)
     await p.waitForTimeout(300)
-    await p.screenshot({path:'/private/tmp/wf-mini-'+w+'.png'})
+    await p.screenshot({path:path.join(profile, `wf-mini-${w}.png`)})
     assert(await p.evaluate(()=>document.querySelector('footer').scrollWidth<=innerWidth && document.querySelector('.timeline canvas').clientWidth>120))
     assert(await p.evaluate(()=>{
       const handles=[...document.querySelectorAll('footer *')].filter(el=>getComputedStyle(el).getPropertyValue('app-region')==='drag')
@@ -294,7 +294,7 @@ async function launch() {
     await p.waitForSelector('#panel:popover-open')
     await p.waitForTimeout(200)
     assert(await p.evaluate(()=>{const b=panel.getBoundingClientRect();return b.left>=0 && b.top>=0 && b.right<=innerWidth && b.bottom<=innerHeight && getComputedStyle(panel).animationName==='open-menu'}))
-    if(width===480)await p.screenshot({path:'/private/tmp/wf-timer.png'})
+    if(width===480)await p.screenshot({path:path.join(profile, 'wf-timer.png')})
     await p.click('#panel [data-action="speed"][data-arg="1"]')
     await p.click('#panel [data-action="sleep"][data-arg="0"]')
     if(width<=650)await click('expand')
