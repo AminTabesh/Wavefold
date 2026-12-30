@@ -57,12 +57,14 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-36 build-tools;35.0.0'
       - name: Build and verify signed APK
         env:
           WAVEFOLD_KEYSTORE_B64: ${{ secrets.WAVEFOLD_KEYSTORE_B64 }}
           WAVEFOLD_KEYSTORE_PASSWORD: ${{ secrets.WAVEFOLD_KEYSTORE_PASSWORD }}
         run: |
-          sdkmanager 'platforms;android-36' 'build-tools;35.0.0'
           export WAVEFOLD_KEYSTORE="$RUNNER_TEMP/wavefold.keystore"
           umask 077
           printf '%s' "$WAVEFOLD_KEYSTORE_B64" | base64 --decode > "$WAVEFOLD_KEYSTORE"
