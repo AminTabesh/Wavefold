@@ -1,7 +1,8 @@
 const { _electron } = require('playwright-core')
+const path = require('node:path')
 const fs = require('fs'),
   assert = require('assert')
-const profile = fs.mkdtempSync(require('node:path').join(require('node:os').tmpdir(), 'wave-smoke-'))
+const profile = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'wave-smoke-'))
 let app
 async function launch() {
   const packaged = process.argv[2]
@@ -144,7 +145,7 @@ async function launch() {
   assert.notEqual(await p.locator('.hero img').getAttribute('src'), originalCover)
   await app.evaluate(({dialog}, artwork) => {
     dialog.showOpenDialog = async () => ({filePaths:[artwork]})
-  }, require('node:path').resolve('ui/tray.png'))
+  }, path.resolve('ui/tray.png'))
   const playing = await p.evaluate(() => current)
   await p.click('.row[data-track="' + playing + '"] [data-action=menu]')
   await click('songArt')

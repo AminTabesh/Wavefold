@@ -123,6 +123,10 @@ jobs:
       - run: npm ci
       - run: npm run linux -- --publish never
       - run: |
+          # The v0.5.5 test at the release tag used the macOS screenshot path.
+          if [[ "$RELEASE_TAG" == v0.5.5 ]]; then
+            sudo install -d -m 1777 /private/tmp
+          fi
           dpkg-deb --info dist/*.deb
           timeout 45s sudo apt-get -o Acquire::Retries=0 install -y openbox || true
           xvfb-run -a bash -c 'if command -v openbox >/dev/null; then openbox & fi; node --test --test-timeout=120000 matching.test.cjs telegram.test.cjs && node smoke.test.cjs ./dist/linux-unpacked/wavefold'
