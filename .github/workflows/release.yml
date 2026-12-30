@@ -59,9 +59,7 @@ jobs:
       - run: npm run ${{ matrix.target }} -- --publish never
       - if: matrix.target == 'linux'
         run: |
-          dpkg-deb --info dist/*.deb
-          timeout 45s sudo apt-get -o Acquire::Retries=0 install -y openbox || true
-          xvfb-run -a bash -c 'if command -v openbox >/dev/null; then openbox & fi; node --test --test-timeout=120000 matching.test.cjs telegram.test.cjs && node smoke.test.cjs ./dist/linux-unpacked/wavefold'
+          bash ../.github/scripts/test-linux-package.sh
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.target }}
@@ -127,9 +125,9 @@ jobs:
           if [[ "$RELEASE_TAG" == v0.5.5 ]]; then
             sudo install -d -m 1777 /private/tmp
           fi
-          dpkg-deb --info dist/*.deb
-          timeout 45s sudo apt-get -o Acquire::Retries=0 install -y openbox || true
-          xvfb-run -a bash -c 'if command -v openbox >/dev/null; then openbox & fi; node --test --test-timeout=120000 matching.test.cjs telegram.test.cjs && node smoke.test.cjs ./dist/linux-unpacked/wavefold'
+          git fetch --no-tags origin "$GITHUB_SHA"
+          git show "$GITHUB_SHA:.github/scripts/test-linux-package.sh" > "$RUNNER_TEMP/test-linux-package.sh"
+          bash "$RUNNER_TEMP/test-linux-package.sh"
       - uses: actions/upload-artifact@v4
         with:
           name: linux
