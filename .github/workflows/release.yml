@@ -9,6 +9,12 @@ on:
         description: Existing release tag to rebuild
         required: true
         type: string
+      desktop_run:
+        description: Successful desktop artifact run ID for this tag (recovery only)
+        type: string
+      android_run:
+        description: Successful Android artifact run ID for this tag (recovery only)
+        type: string
 
 env:
   RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
@@ -21,6 +27,7 @@ permissions:
 
 jobs:
   desktop:
+    if: inputs.desktop_run == '' || inputs.android_run == ''
     strategy:
       fail-fast: false
       matrix:
@@ -64,6 +71,7 @@ jobs:
             desktop/dist/*.deb
 
   android:
+    if: inputs.desktop_run == '' || inputs.android_run == ''
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -96,11 +104,32 @@ jobs:
 
   publish:
     needs: [desktop, android]
+    if: >-
+      !cancelled() &&
+      ((inputs.desktop_run != '' && inputs.android_run != '') ||
+       (needs.desktop.result == 'success' && needs.android.result == 'success'))
     runs-on: ubuntu-24.04
     permissions:
       contents: write
+      actions: read
     steps:
       - uses: actions/download-artifact@v4
+        if: inputs.desktop_run != '' && inputs.android_run != ''
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.desktop_run }}
+          pattern: '+(mac|win|linux)'
+          path: release
+          merge-multiple: true
+      - uses: actions/download-artifact@v4
+        if: inputs.desktop_run != '' && inputs.android_run != ''
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.android_run }}
+          name: android
+          path: release
+      - uses: actions/download-artifact@v4
+        if: inputs.desktop_run == '' || inputs.android_run == ''
         with:
           path: release
           merge-multiple: true
