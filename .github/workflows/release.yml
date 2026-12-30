@@ -15,6 +15,10 @@ on:
       android_run:
         description: Successful Android artifact run ID for this tag (recovery only)
         type: string
+      rebuild_linux:
+        description: Rebuild Linux while reusing the other release artifacts
+        type: boolean
+        default: false
 
 env:
   RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
@@ -52,13 +56,12 @@ jobs:
           cache: npm
           cache-dependency-path: desktop/package-lock.json
       - run: npm ci
-      - if: matrix.target == 'linux'
-        run: sudo apt-get update && sudo apt-get install -y xvfb openbox
       - run: npm run ${{ matrix.target }} -- --publish never
       - if: matrix.target == 'linux'
         run: |
           dpkg-deb --info dist/*.deb
-          xvfb-run -a bash -c 'openbox & exec node --test --test-timeout=120000 matching.test.cjs telegram.test.cjs && node smoke.test.cjs ./dist/linux-unpacked/wavefold'
+          timeout 45s sudo apt-get -o Acquire::Retries=0 install -y openbox || true
+          xvfb-run -a bash -c 'if command -v openbox >/dev/null; then openbox & fi; node --test --test-timeout=120000 matching.test.cjs telegram.test.cjs && node smoke.test.cjs ./dist/linux-unpacked/wavefold'
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.target }}
@@ -102,11 +105,41 @@ jobs:
           if-no-files-found: error
           path: Wavefold-*-android.apk
 
+  linux-recovery:
+    if: inputs.rebuild_linux && inputs.desktop_run != '' && inputs.android_run != ''
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ env.RELEASE_TAG }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - run: npm ci
+      - run: npm run linux -- --publish never
+      - run: |
+          dpkg-deb --info dist/*.deb
+          timeout 45s sudo apt-get -o Acquire::Retries=0 install -y openbox || true
+          xvfb-run -a bash -c 'if command -v openbox >/dev/null; then openbox & fi; node --test --test-timeout=120000 matching.test.cjs telegram.test.cjs && node smoke.test.cjs ./dist/linux-unpacked/wavefold'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          if-no-files-found: error
+          path: |
+            desktop/dist/*.AppImage
+            desktop/dist/*.deb
+
   publish:
-    needs: [desktop, android]
+    needs: [desktop, android, linux-recovery]
     if: >-
       !cancelled() &&
-      ((inputs.desktop_run != '' && inputs.android_run != '') ||
+      ((inputs.desktop_run != '' && inputs.android_run != '' &&
+        (!inputs.rebuild_linux || needs.linux-recovery.result == 'success')) ||
        (needs.desktop.result == 'success' && needs.android.result == 'success'))
     runs-on: ubuntu-24.04
     permissions:
@@ -118,7 +151,7 @@ jobs:
         with:
           github-token: ${{ github.token }}
           run-id: ${{ inputs.desktop_run }}
-          pattern: '+(mac|win|linux)'
+          pattern: ${{ inputs.rebuild_linux && '+(mac|win)' || '+(mac|win|linux)' }}
           path: release
           merge-multiple: true
       - uses: actions/download-artifact@v4
@@ -133,6 +166,11 @@ jobs:
         with:
           path: release
           merge-multiple: true
+      - uses: actions/download-artifact@v4
+        if: inputs.rebuild_linux && inputs.desktop_run != '' && inputs.android_run != ''
+        with:
+          name: linux
+          path: release
       - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
