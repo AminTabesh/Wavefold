@@ -44,7 +44,7 @@ class MainActivity:ComponentActivity(){
     override fun onResume(){
         super.onResume()
         wave.matches.scan()
-        wave.bot.sync()
+        wave.bot.autoSync()
         wave.bot.resumeDownloads()
     }
     override fun onCreate(savedInstanceState:Bundle?){
@@ -171,7 +171,7 @@ fun time(sec:Int)="${sec/60}:${(sec%60).toString().padStart(2,'0')}"
     LaunchedEffect(lifecycle,bot.username){
         while(true){
             delay(if(bot.paired)30000L else 5000L)
-            if(lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)){bot.sync();if(bot.paired)app.matches.scan()}
+            if(lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)){bot.autoSync();if(bot.paired)app.matches.scan()}
         }
     }
     val revision=bot.revision

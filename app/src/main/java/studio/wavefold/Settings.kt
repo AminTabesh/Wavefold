@@ -94,6 +94,7 @@ object Marks {
                 Text(tr("${saved.size} tracks saved on this device","${saved.size} آهنگ روی این دستگاه"),color=Pearl.copy(.78f))
                 if(bot.transfers.track!=null)TransferBar(bot)
             }
+            BackupPanel(app)
             GroupHeading(tr("Appearance","ظاهر"))
             SurfaceGroup {
                 Toggle(Marks.sliders,"Liquid Glass",app.glass,
@@ -121,6 +122,7 @@ object Marks {
                 }
                 Toggle(Marks.music,tr("Offline mode","حالت آفلاین"),app.offline){
                     app.offline=it
+                    app.scheduleSync()
                     app.storage.edit().putBoolean("offline",it).apply()
                     if(it){
                         if(app.current?.let{t->!bot.available(t)}==true)app.service?.finishPlayback()

@@ -18,6 +18,7 @@ const { execFile } = require('node:child_process')
 const { promisify } = require('node:util')
 const { Telegram } = require('./telegram.cjs')
 const {large,scanFolder,fingerprint}=require('./matching.cjs')
+let transferring=false
 let candidates=new Map(), scanning, rerun=false
 const exec = promisify(execFile)
 const root = app.getPath('userData')
@@ -62,16 +63,17 @@ function snapshot() {
       const custom = fs.statSync(file('art', id), {throwIfNoEntry:false})?.mtimeMs
       return custom ? {cover:true, custom, tint:tint({id})} : {}
     }),displays:displays(),shuffleCover:state.shuffleCover!==false,folder:folder && path.basename(folder),
-    bot: bot && { name: bot.name, paired: !!bot.owner, last: bot.last },
+    bot: bot && { name: bot.name, paired: !!bot.owner, last: bot.last, posting: bot.publish?.id, queued: bot.publish?.queue.length, postError: client?.sending ? undefined : bot.publish?.error },
     running: client?.running,
     tracks: tracks.map(({ path, fileId, ...t }) => ({
       ...t,
-      bot: !!fileId,
+      bot: !!fileId || (t.restored && t.id.startsWith('bot-')),
+      missing: !fileId && t.restored && !path && !saved(t.id),
       large:large({fileId,bytes:t.bytes}),
       linked:fileId && path ? require('node:path').basename(path):undefined,
       choices:candidates.get(t.id)?.map(location=>require('node:path').relative(folder,location)),
-      status: fileId && path?'linked':fileId ? status(t) : 'local',
-      tint:tint(t),stored:fileId&&!path?(fs.statSync(local({id:t.id}),{throwIfNoEntry:false})?.size||0):0,
+      status: fileId && path?'linked':fileId || (t.restored && t.id.startsWith('bot-')) ? status(t) : 'local',
+      tint:tint(t),stored:(fileId||t.restored)&&!path?(fs.statSync(local({id:t.id}),{throwIfNoEntry:false})?.size||0):0,
       cover: fs.existsSync(file('art', t.id)),
     })),
   }
@@ -192,8 +194,10 @@ async function pick() {
       send('notice', 'Some files could not be opened')
     }
   }
+  Telegram.enqueue(state,items)
   merge(items)
   save()
+  client?.flush().catch(report)
 }
 function trim(clear = false) {
   const dir = path.join(root, 'cache')
@@ -239,6 +243,7 @@ async function ensure(t) {
     return
   }
   if (saved(id)) return
+  if (t.restored && !t.fileId) throw Error('Audio missing')
   if (transfers.has(id)) return transfers.get(id).promise
   const cached = file('cache', id)
   const controller = new AbortController()
@@ -360,7 +365,8 @@ async function sync() {
 async function background() {
   scan().catch(report)
   try {
-    await sync()
+    if (client?.due()) await sync()
+    else { await client?.flush(); await resume() }
   } catch (error) {
     if (error.name !== 'AbortError') report(error)
   }
@@ -368,6 +374,29 @@ async function background() {
 async function command(action, arg) {
   const t = find(arg)
   switch (action) {
+    case 'exportLibrary':
+    case 'importLibrary': {
+      if (transferring) throw Error('Transfer in progress')
+      transferring=true
+      try {
+        const filters=[{name:'Wavefold',extensions:['wavefold']}]
+        const {writeBackup,importBackup}=require('./backup.cjs')
+        if (action==='exportLibrary') {
+          const choice=await dialog.showSaveDialog(win,{defaultPath:'Wavefold.wavefold',filters})
+          if (!choice.canceled) return await writeBackup(choice.filePath,state,local,file)
+          return
+        }
+        const choice=await dialog.showOpenDialog(win,{properties:['openFile'],filters})
+        if (choice.canceled) return
+        const offline=state.offline
+        const result=await importBackup(choice.filePaths[0],state,root,local,file,arg!==false)
+        save()
+        if (state.offline!==offline) restore()
+        updateTray()
+        updateIsland()
+        return result
+      } finally { transferring=false }
+    }
     case 'showIsland':
       if(!state.island){
         state.island=true
@@ -523,11 +552,27 @@ async function command(action, arg) {
       state.bot = state.secret = null
       state.channels = {}
       state.lists=state.lists.filter(l=>!l.source||l.ids.some(id=>!find(id)?.fileId))
+      for (const t of state.tracks) if (t.restored) delete t.fileId
       remove(state.tracks.filter((t) => t.fileId).map((t) => t.id))
       break
     case 'channel':
       return client?.add(arg)
+    case 'syncHours':
+      if ([0,1,6,24].includes(arg)) state.syncHours = arg
+      break
+    case 'postChannel':
+      if (arg) return client?.enablePosting(Number(arg))
+      if (state.bot) delete state.bot.publish
+      break
+    case 'postRetry':
+      if (client && state.bot?.publish && !client.sending) {
+        if (arg === 'skip') state.bot.publish.queue.shift()
+        delete state.bot.publish.error
+        client.flush().catch(report)
+      }
+      break
     case 'pauseChannel':
+      if (state.bot?.publish?.id === Number(arg)) delete state.bot.publish
       state.channels[arg].enabled = false
       break
     case 'history':

@@ -59,10 +59,10 @@ class Telegram {
 
   async call(method, params = {}) {
     if (this.state.offline) throw Error('Offline')
-    const signal = AbortSignal.any([this.controller.signal, AbortSignal.timeout(30000)])
+    const signal = AbortSignal.any([this.controller.signal, AbortSignal.timeout(params instanceof FormData ? 180000 : 30000)])
     const response = await fetch('https://api.telegram.org/bot' + this.token + '/' + method, {
       method: 'POST',
-      body: new URLSearchParams(params),
+      body: params instanceof FormData ? params : new URLSearchParams(params),
       redirect: 'error',
       signal,
     })
@@ -96,20 +96,22 @@ class Telegram {
     return { name: me.username, id: me.id, nonce: randomBytes(24).toString('hex'), offset: 0 }
   }
 
-  async verify(id) {
+  async verify(id, posting = false) {
     const { bot, channels } = this.state
     const chat = await this.call('getChat', { chat_id: id })
-    const role = async (user_id) => (await this.call('getChatMember', { chat_id: chat.id, user_id })).status
+    const role = user_id => this.call('getChatMember', { chat_id: chat.id, user_id })
+    const member = await role(bot.id)
     if (
       chat.type !== 'channel' ||
       chat.has_protected_content ||
-      (await role(bot.id)) !== 'administrator' ||
-      !['creator', 'administrator'].includes(await role(bot.owner))
+      member.status !== 'administrator' ||
+      !['creator', 'administrator'].includes((await role(bot.owner)).status)
     ) {
       throw Object.assign(Error('Both you and the bot must be admins of an unprotected channel.'), {
         code: 403,
       })
     }
+    if (posting && !member.can_post_messages) throw Error('Give the bot permission to post messages.')
     const channel = (channels[chat.id] ||= { id: chat.id, posts: {}, latest: 0, enabled: true })
     channel.title = chat.title
     return channel
@@ -130,6 +132,87 @@ class Telegram {
     else delete channel.posts[number]
   }
 
+  async enablePosting(id) {
+    const { bot, channels } = this.state
+    if (!bot?.owner || !channels[id]?.enabled) return
+    const channel = await this.verify(id, true)
+    this.controller.signal.throwIfAborted()
+    if (!channel.enabled || channel.id !== id) return
+    bot.publish = { id, since: Math.floor(Date.now()/1000), queue: [] }
+    this.save()
+  }
+
+  enqueue(tracks) { Telegram.enqueue(this.state, tracks) }
+
+  static enqueue(state, tracks) {
+    const target = state.bot?.publish
+    if (!target) return
+    const known = new Set([...state.tracks.map(t => t.id), ...target.queue,
+      ...Object.values(state.channels[target.id]?.posts || {})])
+    for (const track of tracks) {
+      if (known.has(track.id) || track.origin?.id === target.id) continue
+      target.queue.push(track.id)
+      known.add(track.id)
+    }
+  }
+
+  async publish(track, id, active) {
+    const document = track.fileId ? track.document : !/\.(mp3|m4a)$/i.test(track.path)
+    const field = document ? 'document' : 'audio'
+    let body = { chat_id: id, disable_notification: true, [field]: track.fileId }
+    if (!track.fileId) {
+      const blob = await require('node:fs').openAsBlob(track.path)
+      if (blob.size > 50 * 1024 * 1024) throw Error('Local uploads are limited to 50 MB.')
+      body = new FormData()
+      body.set('chat_id', String(id))
+      body.set('disable_notification', 'true')
+      body.set(field, blob, require('node:path').basename(track.path))
+    }
+    if (active()) return this.call(document ? 'sendDocument' : 'sendAudio', body)
+  }
+
+  async flush() {
+    const { bot, channels } = this.state
+    const target = bot?.publish
+    if (this.sending || !target?.queue.length || target.error) return
+    const channel = channels[target.id]
+    const active = () => !this.controller.signal.aborted && bot.publish === target &&
+      channel?.enabled && !this.state.offline
+    this.sending = true
+    try {
+      while (active() && target.queue.length) {
+        const track = this.state.tracks.find(t => t.id === target.queue[0])
+        if (track && !Object.values(channel.posts).includes(track.id)) {
+          await this.verify(target.id, true)
+          if (!active()) return
+          // An interrupted send needs user review before a possible duplicate retry.
+          target.error = 'Check the channel before retrying.'
+          this.save()
+          const sent = await this.publish(track, target.id, active)
+          if (!sent?.message_id) return
+          this.post(channel, sent.message_id, track)
+          delete target.error
+        }
+        target.queue.shift()
+        this.save()
+        if (target.queue.length) await wait(1200, undefined, {signal:this.controller.signal})
+      }
+    } catch (error) {
+      if (active()) {
+        target.error = error.message.replaceAll(this.token, '…')
+        this.save()
+      }
+    } finally {
+      this.sending = false
+      if (active() && target.error) this.save()
+    }
+  }
+
+  due(now = Date.now()) {
+    const { bot, syncHours } = this.state
+    return !bot?.owner || !syncHours || !bot.last || now < bot.last || now - bot.last >= syncHours * 3600000
+  }
+
   async sync() {
     if (this.busy) return
     this.busy = true
@@ -146,7 +229,7 @@ class Telegram {
             'my_chat_member',
           ]),
         })
-        const incoming = []
+        const incoming = [], privateTracks = []
         const checked = new Set()
         for (const update of updates) {
           const message = update.message
@@ -159,6 +242,7 @@ class Telegram {
             const track = audio(message)
             if (!track) continue
             incoming.push(track)
+            if (bot.publish && message.date >= bot.publish.since) privateTracks.push(track)
             const origin = message.forward_origin
             const chat=origin?.chat || origin?.sender_chat || message.forward_from_chat
             if(chat?.id && chat.title)track.origin={id:chat.id,title:chat.title}
@@ -174,26 +258,31 @@ class Telegram {
             } catch (e) {
               if (![400, 403].includes(e.code)) throw e
               if (channels[id]) channels[id].enabled = false
+              if (bot.publish?.id === id) delete bot.publish
               continue
             }
             checked.add(id)
           }
           const track = audio(post)
+          if (update.channel_post && channels[id].posts[post.message_id]) continue
           this.post(channels[id], post.message_id, track)
           if (track && channels[id].enabled) incoming.push(track)
         }
         this.controller.signal.throwIfAborted()
+        this.enqueue(privateTracks)
         this.merge(incoming)
-        const prior = bot.offset
+        const prior = bot.offset, previousSync = bot.last
         if (updates.length) bot.offset = updates.at(-1).update_id + 1
         bot.last = Date.now()
         try {
           this.save()
         } catch (error) {
           bot.offset = prior
+          bot.last = previousSync
           throw error
         }
       } while (updates.length === 100)
+      await this.flush()
     } finally {
       this.busy = false
     }

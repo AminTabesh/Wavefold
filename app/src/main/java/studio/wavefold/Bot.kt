@@ -97,6 +97,55 @@ class Bot(private val app:Wave) {
     var channels by mutableStateOf(JSONArray(prefs.getString("channels","[]")).rows()
         .map(MusicChannel::parse).associateBy { it.id })
         private set
+    val publisher=Publisher(app,this)
+    var syncHours by mutableIntStateOf(prefs.getInt("syncHours",0))
+        private set
+
+    fun interval(hours:Int) {
+        require(hours in intervals)
+        syncHours=hours
+        prefs.edit().putInt("syncHours",hours).apply()
+        app.scheduleSync()
+    }
+
+    fun autoSync() {
+        if(!paired || syncDue(syncHours,lastSync,System.currentTimeMillis()))sync()
+        else sendPending()
+    }
+
+    private suspend fun postingClient(id:Long):BotApi {
+        check(!app.offline && paired && channels[id]?.enabled==true)
+        val api=client()
+        check(api.verifyChannel(id.toString(),owner,api.id,true).id==id)
+        return api
+    }
+
+    fun enablePosting(id:Long){
+        if(adding || app.offline)return
+        launch {
+            adding=true
+            channelError=""
+            try {
+                postingClient(id)
+                if(!app.offline && channels[id]?.enabled==true)publisher.reset(id)
+            } catch(e:Exception){
+                currentCoroutineContext().ensureActive()
+                channelFailure(e)
+            } finally {adding=false}
+        }
+    }
+
+    private suspend fun flushPosts() {
+        publisher.flush(::postingClient){id,number,track->
+            channels=channels+(id to channels.getValue(id).update(number,track))
+            saveChannels()
+        }
+    }
+
+    fun sendPending() {
+        if(paired && !app.offline && publisher.queue.isNotEmpty())launch{flushPosts()}
+    }
+
     var adding by mutableStateOf(false)
     var importing by mutableStateOf(false)
     private val historyPrefs=app.getSharedPreferences("history",0)
@@ -173,6 +222,7 @@ class Bot(private val app:Wave) {
     fun pauseChannel(id:Long){
         val channel=channels[id] ?: return
         if(historyChannel==id)stopRequested=true
+        if(publisher.destination==id)publisher.reset()
         channels=channels+(id to channel.copy(enabled=false))
         saveChannels()
     }
@@ -196,9 +246,10 @@ class Bot(private val app:Wave) {
             }
             if(channels[id]?.enabled==false)continue
             var channel=(channels[id] ?: verified).copy(title=verified.title)
+            val edits=updates.mapNotNull{it.optJSONObject("edited_channel_post")}.toSet()
             for(post in posts){
                 val number=post.optInt("message_id")
-                if(number<=0)continue
+                if(number<=0 || (number in channel.posts && post !in edits))continue
                 val track=readAudio(post)
                 channel=channel.update(number,track)
                 if(track!=null)incoming.add(track)
@@ -291,9 +342,9 @@ class Bot(private val app:Wave) {
         }
     }
 
-    fun sync(){
-        if(busy || username.isBlank() || app.offline || System.currentTimeMillis()<retryAt)return
-        launch {
+    fun sync(background:Boolean=false):Job? {
+        if(busy || username.isBlank() || app.offline || System.currentTimeMillis()<retryAt)return null
+        return launch {
             busy=true
             error=""
             try {
@@ -302,6 +353,7 @@ class Bot(private val app:Wave) {
                     val updates=bot.call("getUpdates",mapOf("offset" to offset.toString(),"allowed_updates" to "[\"message\",\"channel_post\",\"edited_channel_post\",\"my_chat_member\"]")).getJSONArray("result")
                     if(app.offline)return@launch
                     val incoming=mutableListOf<Track>()
+                    val privateTracks=mutableListOf<Track>()
                     val messages=List(updates.length()){updates.getJSONObject(it)}
                     if(owner==0L) {
                         for(update in messages){
@@ -311,6 +363,7 @@ class Bot(private val app:Wave) {
                                 owner=id
                                 nonce=""
                                 unmatchedStart=false
+                                app.scheduleSync()
                                 prefs.edit().putLong("owner",owner).remove("nonce").apply()
                                 break
                             }
@@ -330,11 +383,13 @@ class Bot(private val app:Wave) {
                             prefs.edit().putString(sourceKey,name).apply()
                             app.lists=app.lists+(name to (app.lists[name].orEmpty()+track.key).distinct())
                         }
+                        if(msg.optLong("date")>=publisher.since && chat?.optLong("id")!=publisher.destination)privateTracks.add(track)
                         val (id,number)=forwardedChannelPost(msg) ?: continue
                         val channel=channels[id] ?: continue
                         if(channel.enabled)channels=channels+(id to channel.update(number,track))
                     }
                     processChannels(messages,incoming)
+                    publisher.enqueue(privateTracks)
                     mergeTracks(incoming)
                     if(messages.isNotEmpty())saveChannels()
                     offset=messages.lastOrNull()?.getLong("update_id")?.plus(1) ?: offset
@@ -343,7 +398,8 @@ class Bot(private val app:Wave) {
                         .putLong("last",lastSync).putStringSet("pins",pins)
                     withContext(Dispatchers.IO){check(edit.commit())}
                 } while(updates.length()==100 && !app.offline)
-                resumeDownloads()
+                if(!background)resumeDownloads()
+                flushPosts()
             } finally {busy=false}
         }
     }
@@ -365,9 +421,15 @@ class Bot(private val app:Wave) {
         val autoLists=prefs.all.filterKeys{it.startsWith("sourceList:")}
         app.lists=app.lists-autoLists.values.filterIsInstance<String>().filter{app.lists[it].orEmpty().all{key->key.startsWith("bot:")}}.toSet()
         prefs.edit().apply{autoLists.keys.forEach{remove(it)}}.apply()
-        app.removeTracks {it.bot}
+        val restored=app.songs.filter{it.bot && prefs.getBoolean("restored:"+it.key,false) && saved(it).exists()}
+        val retained=restored.mapTo(mutableSetOf()){saved(it)}
+        app.removeTracks {it.bot && saved(it) !in retained}
+        app.songs=app.songs.map{if(it.bot)it.copy(fileId="") else it}
+        app.save()
         api=null
         username=""
+        publisher.reset()
+        app.scheduleSync()
         nonce=""
         owner=0
         unmatchedStart=false
@@ -378,7 +440,7 @@ class Bot(private val app:Wave) {
         pins=emptySet()
         pending=emptySet()
         cache.listFiles()?.forEach {it.delete()}
-        kept.listFiles()?.forEach {it.delete()}
+        kept.listFiles()?.filterNot{it in retained}?.forEach {it.delete()}
         prefs.edit().apply {
             for(k in listOf("bot","secret","nonce","owner","offset","pins","last","channels","botRetry"))remove(k)
         }.apply()
@@ -412,6 +474,7 @@ class Bot(private val app:Wave) {
         if(t.key in pending)cancelDownloads(t.key)
         pins=pins-t.key
         prefs.edit().putStringSet("pins",pins).apply()
+        prefs.edit().remove("restored:"+t.key).apply()
         saved(t).delete()
         cached(t).delete()
         revision++
@@ -450,7 +513,7 @@ class Bot(private val app:Wave) {
             try {
                 while(currentCoroutineContext().isActive){
                     val next=app.songs.sortedByDescending{it.key==priority}.firstOrNull {
-                        it.bot && it.key in pins && it.key !in tried && !saved(it).exists() &&
+                        it.bot && it.fileId.isNotBlank() && it.key in pins && it.key !in tried && !saved(it).exists() &&
                             (!app.offline || cached(it).exists())
                     } ?: break
                     tried.add(next.key)
@@ -507,11 +570,12 @@ class Bot(private val app:Wave) {
 
     suspend fun playback(t:Track):Uri {
         app.matches.uri(t)?.let{return it}
-        if(t.oversized)error("Over the 20 MB bot limit")
         local(t)?.let {file->
             file.setLastModified(System.currentTimeMillis())
             return Uri.fromFile(file)
         }
+        if(t.fileId.isBlank())error("Audio unavailable")
+        if(t.oversized)error("Over the 20 MB bot limit")
         return audio(t)
     }
     suspend fun audio(t:Track,background:Boolean=false):Uri=lock.withLock {

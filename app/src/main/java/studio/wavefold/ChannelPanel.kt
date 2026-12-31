@@ -4,6 +4,7 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -21,6 +22,26 @@ import androidx.compose.ui.unit.sp
     fun tr(en:String,fa:String)=if(app.persian)fa else en
     Column(Modifier.fillMaxWidth().animateContentSize(),verticalArrangement=Arrangement.spacedBy(8.dp)){
         HorizontalDivider(color=Panel)
+        Text(tr("Automatic sync","همگام‌سازی خودکار"),fontSize=20.sp)
+        Text(tr("Checks your bot and channels. Live checks hourly in the background. Android may delay sync.",
+            "ربات و کانال‌ها بررسی می‌شوند. در حالت زنده، بررسی پس‌زمینه هر ساعت است. اندروید ممکن است همگام‌سازی را به تأخیر بیندازد."),color=Fog)
+        val labels=listOf(tr("Live","زنده"),tr("1 hour","۱ ساعت"),tr("6 hours","۶ ساعت"),tr("Daily","روزانه"))
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)){
+            intervals.forEachIndexed{i,h->
+                FilterChip(bot.syncHours==h,{bot.interval(h)},label={Text(labels[i],fontSize=12.sp)})
+            }
+        }
+        if(bot.syncHours==24)Text(tr("Telegram keeps updates for 24 hours. Daily sync may miss posts.",
+            "تلگرام به‌روزرسانی‌ها را تا ۲۴ ساعت نگه می‌دارد. ممکن است در حالت روزانه پست‌هایی از دست بروند."),color=Sea)
+        val publisher=bot.publisher
+        var confirm by remember{mutableStateOf<MusicChannel?>(null)}
+        val warning=tr("Post new local imports and private bot songs here? This replaces any previous destination and clears its queue.",
+            "آهنگ‌های جدید محلی و پیام خصوصی ربات اینجا منتشر شوند؟ مقصد قبلی جایگزین و صف آن پاک می‌شود.")
+        confirm?.let{channel->
+            AlertDialog(onDismissRequest={confirm=null},title={Text(channel.title)},text={Text(warning)},
+                confirmButton={TextButton({confirm=null;bot.enablePosting(channel.id)}){Text(tr("Enable posting","فعال‌سازی انتشار"))}},
+                dismissButton={TextButton({confirm=null}){Text(tr("Cancel","لغو"))}})
+        }
         Text(tr("Channels","کانال‌ها"),fontSize=22.sp)
         Text(tr("Make the bot an admin, then post a song or paste a channel post link. New songs appear in Playlists.",
             "ربات را مدیر کنید و آهنگی بفرستید یا لینک یک پست را وارد کنید. آهنگ‌های جدید در فهرست‌ها نمایش داده می‌شوند."),color=Fog)
@@ -44,6 +65,24 @@ import androidx.compose.ui.unit.sp
                 TextButton({open(c.id)}){Text(tr("Play playlist","نمایش فهرست"))}
                 TextButton({selected=c.id},enabled=c.enabled && !bot.importing && !app.offline){
                     Text(tr("Import older posts","ورود پست‌های قبلی"))
+                }
+            }
+            if(c.enabled) {
+                val posting=publisher.destination==c.id
+                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+                    Text(tr("Post new songs here","انتشار آهنگ‌های جدید در این کانال"),Modifier.weight(1f))
+                    Switch(posting,{if(it)confirm=c else publisher.reset()},enabled=posting || (!bot.adding && !app.offline))
+                }
+                if(posting && publisher.queue.isNotEmpty()){
+                    Text(tr("Queued","در صف")+" · "+publisher.queue.size,color=Sea)
+                    if(!publisher.sending && publisher.error.isNotEmpty()){
+                        Text(localized(publisher.error),color=MaterialTheme.colorScheme.error)
+                        Text(tr("Check the channel before retrying.","پیش از تلاش دوباره کانال را بررسی کنید."))
+                        Row {
+                            TextButton({publisher.retry(false)},enabled=!app.offline){Text(tr("Retry","تلاش دوباره"))}
+                            TextButton({publisher.retry(true)},enabled=!app.offline){Text(tr("Skip","رد کردن"))}
+                        }
+                    }
                 }
             }
             val run=bot.runs[c.id]

@@ -34,6 +34,7 @@ class Wave : Application() {
     var artColor by mutableStateOf<Pair<String,androidx.compose.ui.graphics.Color>?>(null)
     var tint by mutableStateOf<Pair<String,androidx.compose.ui.graphics.Color>?>(null)
     val matches by lazy { LocalMatches(this) }
+    val transfer by lazy { LibraryTransfer(this) }
     val bot by lazy { Bot(this) }
     var showDownloads by mutableStateOf(false)
     var direction by mutableIntStateOf(1)
@@ -78,6 +79,7 @@ class Wave : Application() {
             it.getString(0) to List(ids.length()){i->ids.getString(i)}
         }
         showDemo=storage.getBoolean("demo",songs.isEmpty())
+        scheduleSync()
         if (!offline && storage.getBoolean("connected",false)) telegram.start()
     }
     fun save() {
@@ -129,6 +131,12 @@ class Wave : Application() {
 
     fun removeTracks(filter:(Track)->Boolean) {
         val removed=songs.filter(filter).map { it.key }.toSet()
+        for(key in removed){
+            val directory=File(filesDir,"restored")
+            val path=Uri.parse(key).path?.let{File(it)}
+            if(path?.parentFile==directory)path.delete()
+            offlineFile(directory,"art:$key").delete()
+        }
         matches.forget(removed)
         storage.edit().apply{removed.forEach{remove("art:"+it)}}.apply()
         songs=songs.filterNot(filter)
@@ -139,7 +147,8 @@ class Wave : Application() {
         save()
     }
     fun playable(t:Track)=when {
-        t.oversized->matches.uri(t)!=null
+        t.bot && t.fileId.isBlank()->bot.available(t)
+        t.oversized->bot.available(t)
         offline->bot.available(t)
         else->true
     }
@@ -171,9 +180,11 @@ class Wave : Application() {
             }
             if(result.size<uris.size) notifyUser("Some files could not be opened")
             if(result.isNotEmpty()) {
+                bot.publisher.enqueue(result)
                 songs=(result+songs).distinctBy { it.key }
                 showDemo=false
                 save()
+                bot.sendPending()
             }
             importing=false
         }

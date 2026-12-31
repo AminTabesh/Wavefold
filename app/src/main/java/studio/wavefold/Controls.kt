@@ -159,6 +159,10 @@ import kotlin.math.*
 
 @Composable fun DownloadAction(app:Wave,t:Track){
     val bot=app.bot
+    if(t.fileId.isBlank() && !bot.available(t)){
+        Text(tr("Audio missing","فایل موجود نیست"),color=Fog,fontSize=11.sp)
+        return
+    }
     val state=remember(bot.revision,bot.pending,bot.pins,t){bot.status(t)}
     val pinned=t.key in bot.pins
     Row(Modifier.fillMaxWidth().animateContentSize(),verticalAlignment=Alignment.CenterVertically){

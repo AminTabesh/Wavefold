@@ -10,8 +10,24 @@ Open **Sources → Getting started** in Wavefold for the walkthrough.
 
 1. Create a dedicated bot with /newbot in Telegram’s verified @BotFather. In Wavefold, select Sources and paste the full token into Bot token. Wavefold stores it using your operating system’s secure storage and connects directly to the Telegram Bot API.
 2. Select Connect bot, then Open Telegram and press Start using the account you want to pair. Return to Wavefold. If needed, tap Sync now. Keep the pairing link private.
-3. Forward audio directly to the bot from your paired account. The player checks for messages on resume and periodically while open. Telegram retains uncollected updates for up to 24 hours. Use a separate bot for each installation because polling consumes updates.
+3. Forward audio directly to the bot from your paired account. Choose **Automatic sync** to control how often Wavefold checks your bot and channels. Telegram retains uncollected updates for up to 24 hours. Use a separate bot for each installation because polling consumes updates.
 4. Playback downloads tracks into a temporary cache. Download from the track menu or select Download all within a playlist to keep copies. Sources includes Wi-Fi restrictions, automatic downloads, cache size, offline mode and the language toggle. Offline mode filters to available tracks. Telegram’s hosted bot limits downloads to 20 MB. Disconnecting removes the bot library and its local files.
+
+## Sync a Telegram channel
+
+1. In Telegram, add your dedicated bot as an administrator of a channel you manage. Content protection must be off. Keep the bot’s **Post Messages** permission off if you only want to read posts.
+2. Open **Sources → Channels**. Enter the channel’s @username or paste a post link and choose **Add channel**. Forward an audio message to the channel. Choose **Sync now** to check immediately. Look for the song in Library and the channel in Playlists. Use **Import older posts** for earlier messages.
+3. Under **Automatic sync**, choose **Live**, **1 hour**, **6 hours** or **Daily**. Live checks about every 30 seconds while open. Keep Wavefold running on desktop. Android also schedules network-connected background checks, hourly in Live mode. Battery restrictions may delay them. Offline mode pauses checks. [Telegram keeps updates for up to 24 hours](https://core.telegram.org/bots/api#getting-updates), so six hours is safer than daily if the device sleeps.
+4. To publish from this device, grant **Post Messages**, then turn on **Post new songs here** and confirm the channel name. This posts copies of new local imports and new audio received privately from the paired user. Channel posts, history imports, backups and existing library tracks are excluded. [Local uploads are limited to 50 MB](https://core.telegram.org/bots/api#sendaudio). Songs in other formats may appear as documents. Use only material you have permission to publish.
+5. Review pending uploads under the channel. Check Telegram before retrying an interrupted post. **Skip** removes it from the queue. Turning posting off, pausing the destination or choosing another channel clears pending posts. Each device has its own posting choice.
+
+## Transfer a library
+
+Open **Settings → Transfer library → Export**. Save the private, unencrypted `.wavefold` file and move it to the other device. Compare the exported audio count to the library size. Download or link any missing songs before exporting again if you want to play them offline.
+
+On the receiving device, open **Settings → Transfer library**. Leave **Import settings** on to restore language, appearance, lyrics, offline mode, sync interval, download preferences and cache limit. Turn it off to keep this device’s preferences. Choose **Import** and select the file. Keep Wavefold open until the count appears. Allow space for a temporary copy of the media.
+
+Existing songs and edits take precedence. Wavefold matches Telegram IDs and identical audio, combines same-name playlists and favorites, and imports channel playlists as ordinary playlists. Locally accessible audio, including downloads, linked files and cached songs, travels with track artwork. Cloud-only Telegram songs keep their metadata. Forward the same audio to the new bot to make them playable again. Inaccessible device files without a Telegram ID need to be imported separately. Bot credentials, active channel connections, posting queues, device paths and device-specific controls stay on the original device. Connect a separate bot on each installation.
 
 ## Smart Local Matching
 

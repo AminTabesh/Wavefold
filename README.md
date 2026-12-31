@@ -9,6 +9,8 @@
 ## Features
 
 - **Telegram and local libraries.** Pair a dedicated bot, import local audio, or link a local copy of tracks above the Telegram Bot API download limit.
+- **Channel sync.** Collect forwarded songs live, hourly, every six hours or daily. Choose a channel to automatically post new local imports and songs sent privately to your bot.
+- **Move your library.** Transfer downloads, local audio, artwork, playlists and preferences between desktop and Android with a single `.wavefold` file. Imports merge into your existing library.
 - **Playback that follows your library.** The Library card shows the current cover and gives you play and pause controls. On Android, swipe the bottom player left for the next song or right for the previous one.
 - **Personalize your collection.** Set track covers, organize playlists and favorites, and save tracks for offline listening. Liquid Glass is enabled by default and can be turned off in Appearance settings.
 - **Listen your way.** Use synced lyrics, a waveform seek bar, Android media controls and widgets, or the desktop mini-player and Dynamic Island.

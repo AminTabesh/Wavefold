@@ -34,12 +34,18 @@ internal class BotApi(private val token:String) {
     }
 
     suspend fun call(method:String, params:Map<String,String> = emptyMap()):JSONObject = withContext(Dispatchers.IO) {
-        val request=connection("bot$token/$method")
-        try {
-            request.doOutput=true
+        request(method) { request->
             request.setRequestProperty("Content-Type","application/x-www-form-urlencoded")
             val body=params.entries.joinToString("&"){(k,v)->k+"="+URLEncoder.encode(v,"UTF-8")}
             request.outputStream.use { it.write(body.toByteArray()) }
+        }
+    }
+
+    internal fun request(method:String,write:(HttpsURLConnection)->Unit):JSONObject {
+        val request=connection("bot$token/$method")
+        try {
+            request.doOutput=true
+            write(request)
             if(request.responseCode!=200) {
                 val response=request.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty()
                 val details=runCatching { JSONObject(response) }.getOrNull()
@@ -47,7 +53,7 @@ internal class BotApi(private val token:String) {
                 val reason=details?.optString("description").orEmpty().replace(token,"…").take(180)
                 throw BotFailure(request.responseCode,wait,method,reason)
             }
-            JSONObject(request.inputStream.bufferedReader().use {it.readText()})
+            return JSONObject(request.inputStream.bufferedReader().use {it.readText()})
         } finally { request.disconnect() }
     }
 

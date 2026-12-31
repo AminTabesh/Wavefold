@@ -125,7 +125,7 @@ const info = (t) =>
   `<span class="info"><strong dir="auto">${esc(t.title)}</strong><small dir="auto">${tr(t.artist)}${t.album?' · '+esc(t.album):''}</small></span>`
 const favorite = (id) => state.lists[0].ids.includes(id)
 const available = (t) => t && (!state.offline || t.status !== 'cloud')
-const playable = t => available(t) && (!t.large || !!t.linked)
+const playable = t => available(t) && !t.missing && (!t.large || !!t.linked)
 const pending = (t) => state.pins.includes(t.id) && t.status !== 'saved'
 function notice(message) {
   $('output').textContent = text(message)
@@ -336,12 +336,19 @@ function sources() {
     }</div>
     ${
       bot?.paired
-        ? `<h3>${tr('Channels')}</h3><div class="group"><p>${tr('Both you and the bot must be admins of an unprotected channel.')}</p>
+        ? `<h3>${tr('Automatic sync')}</h3><div class="group">
+    <div class="wrap">${[[0,'Live'],[1,'1 hour'],[6,'6 hours'],[24,'Daily']].map(([h,label])=>link('syncHours',label,h,(state.syncHours||0)===h?'primary':'')).join('')}</div>
+    <small>${state.fa?'ربات و کانال‌ها هنگام اجرای برنامه بررسی می‌شوند.':'Checks your bot and channels while Wavefold is running.'}</small>
+    ${state.syncHours===24?`<p>${tr('Telegram keeps updates for 24 hours. Daily sync may miss posts.')}</p>`:''}</div>
+    <h3>${tr('Channels')}</h3><div class="group"><p>${tr('Both you and the bot must be admins of an unprotected channel.')}</p>
     <form data-form="channel"><input id="address" placeholder="${tr('Post link or @channel')}" required><button class="link primary">${tr('Add channel')}</button></form>
     ${Object.values(state.channels)
       .map((c) => {
         const r = c.run
         return `<div class="line"><strong>${esc(c.title)}</strong>${button(c.enabled ? 'disable' : 'enable', c.enabled ? 'Pause' : 'Play', c.enabled ? 'Pause channel' : 'Resume', c.id)}</div>
+      ${c.enabled?`<button class="line" ${attrs('posting',c.id)} role="switch" aria-checked="${bot.posting===c.id}"><strong>${tr('Post new songs here')}</strong><i></i></button>`:''}
+      ${bot.posting===c.id && bot.queued?`<small>${tr('Queued')} · ${bot.queued}</small>
+        ${bot.postError?`<p>${tr(bot.postError)} ${tr('Check the channel before retrying.')}</p><div class="wrap">${link('postRetry','Retry')}${link('postRetry','Skip','skip')}</div>`:''}`:''}
       <div class="wrap">${link('openChannel', 'View', c.id)}${c.enabled ? link('range', 'Import older posts', c.id) : ''}
       ${r ? `<small>${r.next - r.first} / ${r.last - r.first + 1} · ${count(r.audio)}</small>` : ''}
       ${state.running == c.id ? link('pause', 'Pause') : c.enabled && r?.next <= r?.last ? link('resume', 'Resume', c.id) : ''}</div>`
@@ -366,6 +373,7 @@ function downloads() {
       : '')
   )
 }
+let importSettings=true, transferMessage='', transferBusy=false
 function settings() {
   const toggle = (k, label, key) =>
     `<button class="line" ${attrs('setting', k)} role="switch" aria-checked="${!!state[k]}">${icon(key)}<strong>${tr(label)}</strong><i></i></button>`
@@ -376,6 +384,12 @@ function settings() {
     ${toggle('lyrics', 'Online lyrics', 'ListMusic')}<small>${tr('Search LRCLIB by title and artist')}</small>
     ${toggle('offline', 'Offline mode', 'CloudOff')}${toggle('demo', 'Demo tracks', 'Play')}
     <button class="line" ${attrs('setting', 'fa')}>${icon('Globe')}<strong>${tr('Language')}</strong>${state.fa ? 'English' : 'فارسی'}</button></div>
+    <h3>${tr('Transfer library')}</h3><div class="group">
+    <p>${tr('Back up songs, artwork, playlists and settings. Only audio on this device is included. Keep the file private.')}</p>
+    <small>${tr('Imports merge with your library and keep existing songs.')}</small>
+    <button class="line" ${attrs('importSettings')} role="switch" aria-checked="${importSettings}">${icon('Settings')}<strong>${tr('Import settings')}</strong><i></i></button>
+    <div class="wrap">${transferBusy?'<progress></progress>':link('exportLibrary','Export','','primary')+link('importLibrary','Import')}</div>
+    ${transferMessage?`<small role="status">${esc(transferMessage)}</small>`:''}</div>
     <h3>${tr('Downloads & storage')}</h3><div class="group">
     ${toggle('auto', 'Save new songs', 'Download')}${toggle('favorites', 'Save favorites', 'Heart')}
     ${toggle('wifi', 'Wi-Fi only', 'Wifi')}${toggle('notifications', 'Download notifications', 'Bell')}
@@ -935,6 +949,37 @@ async function act(action, arg) {
     case 'forget':
       panel.hidePopover()
       return call('disconnect')
+    case 'importSettings':
+      importSettings=!importSettings
+      return render()
+    case 'exportLibrary':
+    case 'importLibrary': {
+      if (transferBusy) return
+      transferBusy=true
+      transferMessage=''
+      render()
+      try {
+        const result=await call(action,importSettings)
+        if (!result) return
+        const {added,audio,total}=result
+        transferMessage=action==='exportLibrary'
+          ? (state.fa?`${audio} از ${total} فایل صوتی ذخیره شد`:`Saved ${audio} audio files for ${total} tracks`)
+          : (state.fa?`${added} آهنگ تازه از ${total} آهنگ`:`Added ${added} new tracks from ${total} entries`)
+        notice(transferMessage)
+      } catch(error) { transferMessage=error.message }
+      finally { transferBusy=false; render() }
+      return
+    }
+    case 'syncHours':
+      return call('syncHours', +arg)
+    case 'posting':
+      if (state.bot.posting===+arg) return call('postChannel', null)
+      if (state.offline) return notice('Offline mode is on')
+      return showPanel(state.channels[arg].title,
+        `<p>${tr('Post new local imports and private bot songs here? This replaces any previous destination and clears its queue.')}</p>${link('confirmPosting','Enable posting',arg,'primary')}`)
+    case 'confirmPosting':
+      panel.hidePopover()
+      return call('postChannel',arg)
     case 'disable':
       return call('pauseChannel', arg)
     case 'enable':

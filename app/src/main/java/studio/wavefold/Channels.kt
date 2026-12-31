@@ -37,16 +37,19 @@ data class MusicChannel(
     }
 }
 
-internal suspend fun BotApi.verifyChannel(address:String,owner:Long,botId:String):MusicChannel {
+internal suspend fun BotApi.verifyChannel(address:String,owner:Long,botId:String,posting:Boolean=false):MusicChannel {
     require(owner!=0L)
     val chat=call("getChat",mapOf("chat_id" to address)).getJSONObject("result")
     if(chat.optString("type")!="channel")throw BotFailure(12,reason="This link does not identify a channel.")
     if(chat.optBoolean("has_protected_content"))throw BotFailure(12,reason="This channel restricts forwarding.")
     val id=chat.getLong("id")
     suspend fun role(user:String)=call("getChatMember",mapOf("chat_id" to id.toString(),"user_id" to user))
-        .getJSONObject("result").getString("status")
-    if(role(botId)!="administrator")throw BotFailure(12,reason="The bot needs channel admin access.")
-    if(role(owner.toString()) !in setOf("creator","administrator"))
+        .getJSONObject("result")
+    val bot=role(botId)
+    if(bot.getString("status")!="administrator")throw BotFailure(12,reason="The bot needs channel admin access.")
+    if(posting && !bot.optBoolean("can_post_messages"))
+        throw BotFailure(12,reason="Give the bot permission to post messages.")
+    if(role(owner.toString()).getString("status") !in setOf("creator","administrator"))
         throw BotFailure(12,reason="The paired account needs channel admin access.")
     return MusicChannel(id,chat.getString("title"))
 }
